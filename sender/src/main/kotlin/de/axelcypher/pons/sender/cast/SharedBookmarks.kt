@@ -93,8 +93,14 @@ class SharedBookmarksController(
         return scope.launch { apply(receiverId, fetch()) }.also { job = it }
     }
 
-    /** Der Fernseher [receiverId] wurde entfernt: seine gemerkte Liste löschen. */
+    /** Bricht eine laufende Abfrage ab (die App geht in den Hintergrund). */
+    fun cancel() {
+        job?.cancel()
+    }
+
+    /** Der Fernseher [receiverId] wurde entfernt: laufende Abfrage abbrechen, gemerkte Liste löschen. */
     fun forget(receiverId: String) {
+        if (jobReceiverId == receiverId) job?.cancel()
         if (lastReceiverId == receiverId) lastAt = null
         val current = mutableState.value
         if (receiverId !in current.lists) return

@@ -50,8 +50,7 @@ fun HomeScreen(
 ) {
     var editing by remember { mutableStateOf<Bookmark?>(null) }
     var explaining by remember { mutableStateOf<SharedBookmark?>(null) }
-    val sharedUrls = remember(shared) { shared.mapTo(HashSet()) { it.url } }
-    val own = bookmarks.filterNot { it.url in sharedUrls }
+    val own = remember(bookmarks, shared) { ownWithoutShared(bookmarks, shared) }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 170.dp),
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -117,6 +116,12 @@ fun HomeScreen(
             },
         )
     }
+}
+
+/** Eigene Lesezeichen ohne die, deren Adresse schon in der Gruppe „Vom Fernseher“ steht. */
+internal fun ownWithoutShared(bookmarks: List<Bookmark>, shared: List<SharedBookmark>): List<Bookmark> {
+    val sharedUrls = shared.mapTo(HashSet()) { it.url }
+    return bookmarks.filterNot { it.url in sharedUrls }
 }
 
 /** Hinweis unter „Startseite“, passend zu dem, was darunter steht. */

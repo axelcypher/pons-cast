@@ -41,7 +41,8 @@ Steuerung gegen eine echte `ReceiverEngine`).
   Fernseher fragt sie nach Erfolg frühestens nach 30 Sekunden wieder, nach einem Fehler nach 10.
   Die letzte Liste je Fernseher liegt in den SharedPreferences (`shared_bookmarks`, Kennung →
   Einträge) und erscheint auch, wenn er aus ist; beim Entfernen eines Fernsehers wird seine Liste
-  gelöscht. Antwortet er `UNSUPPORTED` (ältere Version), gibt es nur die eigenen; andere Fehler
+  gelöscht und eine laufende Abfrage für ihn abgebrochen, ebenso jede laufende Abfrage, wenn die
+  App in den Hintergrund geht (`onStop`). Antwortet er `UNSUPPORTED` (ältere Version), gibt es nur die eigenen; andere Fehler
   lassen die gemerkte Liste stehen. Geändert wird die Liste nur am Fernseher; langes Drücken
   erklärt das. Eigene Lesezeichen mit derselben Adresse erscheinen nur einmal (oben); der
   Erklär-Dialog bietet dann „Eigenes löschen“ an. Solange kein Fernseher gekoppelt ist, steht oben
