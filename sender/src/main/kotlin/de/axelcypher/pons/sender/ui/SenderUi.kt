@@ -202,6 +202,8 @@ fun SenderUi(graph: AppGraph, browser: BrowserController, host: SenderUiHost) {
                                     onOpen = ::open,
                                     onRename = { b, title -> graph.updateBookmarks { Bookmarks.rename(it, b.url, title) } },
                                     onDelete = { b -> graph.updateBookmarks { Bookmarks.remove(it, b.url) } },
+                                    needsTv = receivers.list.isEmpty(),
+                                    onTv = { screen = Screen.TV },
                                 )
                             }
                         }

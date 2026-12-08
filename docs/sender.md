@@ -30,7 +30,9 @@ Steuerung gegen eine echte `ReceiverEngine`).
 
 - Adressleiste: Adresse oder Suchwort; Suche über DuckDuckGo (`kl=de-de`, ohne Konto). Startseite
   mit großen Kacheln für Lesezeichen (Stern = merken, langes Drücken = umbenennen/löschen),
-  gespeichert als JSON in den SharedPreferences.
+  gespeichert als JSON in den SharedPreferences. Solange kein Fernseher gekoppelt ist, steht oben
+  auf der Startseite ein großer Knopf „Fernseher verbinden“ (der Knopf „Fernseher“ in der Leiste
+  allein war im ersten Test schwer zu finden).
 - WebView: JavaScript und DOM-Speicher an, Datei- und Content-Zugriff aus, Mixed Content aus,
   Drittanbieter-Cookies an (viele Player brauchen sie), Schrift folgt der Systemgröße. Kamera,
   Mikrofon, Standort und Datei-Uploads werden abgelehnt, Downloads ignoriert. Vollbild-Videos der

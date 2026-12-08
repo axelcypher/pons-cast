@@ -39,6 +39,9 @@ fun HomeScreen(
     onOpen: (String) -> Unit,
     onRename: (Bookmark, String) -> Unit,
     onDelete: (Bookmark) -> Unit,
+    /** Noch kein Fernseher gekoppelt: großen Knopf zum Verbinden zeigen. */
+    needsTv: Boolean = false,
+    onTv: () -> Unit = {},
 ) {
     var editing by remember { mutableStateOf<Bookmark?>(null) }
     LazyVerticalGrid(
@@ -47,6 +50,14 @@ fun HomeScreen(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (needsTv) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Panel(highlight = true) {
+                    Text("Noch kein Fernseher verbunden", style = MaterialTheme.typography.titleLarge)
+                    BigButton("Fernseher verbinden", onTv, Modifier.fillMaxWidth().padding(top = 12.dp))
+                }
+            }
+        }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(bottom = 8.dp)) {
                 Text("Startseite", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
