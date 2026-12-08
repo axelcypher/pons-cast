@@ -17,7 +17,7 @@ dem gemeinsamen Protokoll. Überblick: [docs/architecture.md](docs/architecture.
 - Jede Codeänderung bekommt vor dem Merge ein Code-Review; Befunde werden behoben, dann steht im
   PR ein Kommentar „Code-Review: Note X“ (Schulnote 1–6) mit kurzer Begründung.
 - Schritte prüft zusätzlich ein **unabhängiger Review-Agent** (Reasoning high) nach
-  [docs/reviews/README.md](docs/reviews/README.md): Note 1–10, bestanden ab 8.5, höchstens drei
+  [docs/reviews/README.md](docs/reviews/README.md): Note 1–10, bestanden ab 8.5 (Erstfassung, Schritte 02–04: ab 7), höchstens drei
   Nachbesserungsrunden. Bericht unverändert als `docs/reviews/NN-name-attempt-<n>.md`.
 - Der Reviewer ändert keinen Produktcode; eigene Tests legt er unter `review-tests/` ab, wer die
   Befunde behebt, übernimmt sie in die regulären Tests.

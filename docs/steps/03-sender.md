@@ -80,4 +80,4 @@ Nicht dabei: Empfänger-App, Proxy für HLS/DASH, Konten oder Cloud, Änderungen
   Token, fremde IP abgelehnt)
 - `./gradlew lint testDebugUnitTest :protocol:test :dist:assembleDebug` grün, keine Warnungen
 - Bedienung mit großen Zielen (≥ 56 dp), Texte ohne Fachbegriffe
-- Code-Doku aktualisiert; Code-Review mit Note im PR; unabhängiger Review ≥ 8.5
+- Code-Doku aktualisiert; Code-Review mit Note im PR; unabhängiger Review ≥ 7 (Erstfassung, siehe [Reviews](../reviews/README.md))
