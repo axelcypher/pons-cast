@@ -11,8 +11,10 @@ import java.security.SecureRandom
 /**
  * Die Lesezeichen-Seite des Fernsehers (docs/receiver.md, „Lesezeichen-Seite“): reines HTML mit
  * Formularen, ohne Skripte. Absicherung:
- * - nur Clients aus [clientAllowed] (Heimnetz, VPN, Loopback), sonst 403,
- * - Anmeldung mit dem Zugangscode ([code]), Bremse gegen Durchprobieren ([LoginThrottle]),
+ * - nur Clients aus [clientAllowed] (Heimnetz, VPN, Loopback) und nur über eine IP-Adresse als
+ *   `Host` ([HostPolicy], gegen DNS-Rebinding), sonst 403,
+ * - Anmeldung mit dem Zugangscode ([code]), Bremse gegen Durchprobieren ([LoginThrottle]); Prüfen,
+ *   Zählen und Anlegen der Sitzung laufen unter einer Sperre, auch gegen [changeCode],
  * - Sitzung als Cookie (`HttpOnly`, `SameSite=Strict`), CSRF-Token in jedem Formular, POST nur
  *   ohne fremde `Origin` bzw. `Sec-Fetch-Site`,
  * - alle Ausgaben escaped, CSP ohne Skripte, keine Einbettung in fremde Seiten.
@@ -26,12 +28,24 @@ class BookmarkSite(
 ) : RawHandler {
     private val sessions = Sessions(clock, random)
     private val throttle = LoginThrottle(clock)
+    private val loginLock = Any()
 
-    /** Meldet alle ab (neuer Zugangscode). */
-    fun endAllSessions() = sessions.endAll()
+    /**
+     * Neuer Zugangscode: [change] setzt ihn, danach sind alle abgemeldet. Eine Anmeldung, die gerade
+     * noch den alten Code geprüft hat, kann so keine Sitzung mehr dahinter anlegen.
+     */
+    fun changeCode(change: () -> Unit) {
+        synchronized(loginLock) {
+            change()
+            sessions.endAll()
+        }
+    }
 
     override fun handle(request: RawRequest): RawResponse {
         if (!clientAllowed(request.remote)) return text(403, "Nur im Heimnetz erreichbar.")
+        if (!HostPolicy.isAllowed(request.header("host"))) {
+            return text(403, "Bitte die Adresse benutzen, die der Fernseher anzeigt (mit Zahlen).")
+        }
         val cookies = Forms.cookies(request.header("cookie"))
         val session = sessions.find(cookies[SESSION_COOKIE])
         return when (request.method) {
@@ -93,14 +107,16 @@ class BookmarkSite(
             return loginPage(request, Notice("Die Seite war zu lange offen. Bitte noch einmal eingeben.", true), 400)
         }
         val client = request.remote?.hostAddress ?: "?"
-        throttle.lockedUntil(client)?.let { return loginPage(request, lockedNotice(it), 429) }
-        if (!AccessCodes.matches(code(), form["code"].orEmpty())) {
-            throttle.failure(client)
-            val locked = throttle.lockedUntil(client)
-            return loginPage(request, locked?.let(::lockedNotice) ?: Notice("Der Code stimmt nicht.", true), if (locked != null) 429 else 401)
+        val session = synchronized(loginLock) {
+            throttle.lockedUntil(client)?.let { return loginPage(request, lockedNotice(it), 429) }
+            if (!AccessCodes.matches(code(), form["code"].orEmpty())) {
+                throttle.failure(client)
+                val locked = throttle.lockedUntil(client)
+                return loginPage(request, locked?.let(::lockedNotice) ?: Notice("Der Code stimmt nicht.", true), if (locked != null) 429 else 401)
+            }
+            throttle.success(client)
+            sessions.create()
         }
-        throttle.success(client)
-        val session = sessions.create()
         return redirect(
             "/",
             listOf(
@@ -111,14 +127,15 @@ class BookmarkSite(
     }
 
     private fun lockedNotice(untilMs: Long): Notice {
-        val minutes = ((untilMs - clock()) / 60_000L + 1).coerceAtLeast(1)
+        val minutes = ((untilMs - clock() + 59_999L) / 60_000L).coerceAtLeast(1)
         return Notice("Zu viele Fehlversuche. Bitte in $minutes Minuten noch einmal versuchen.", true)
     }
 
     private fun loginPage(request: RawRequest, notice: Notice?, status: Int): RawResponse {
         val client = request.remote?.hostAddress ?: "?"
         val shown = notice ?: throttle.lockedUntil(client)?.let(::lockedNotice)
-        val token = Sessions.token(random)
+        // Vorhandenes Token weiterverwenden, damit ein zweiter Tab das offene Formular nicht ungültig macht.
+        val token = Forms.cookies(request.header("cookie"))[LOGIN_COOKIE]?.takeIf(Sessions::isToken) ?: Sessions.token(random)
         return html(
             status,
             Pages.login(token, shown),
@@ -127,19 +144,20 @@ class BookmarkSite(
     }
 
     private fun listPage(session: Session): RawResponse {
-        val notice = session.notice
-        session.notice = null
-        return html(200, Pages.list(book.list(), book.limit, session.csrf, notice))
+        return html(200, Pages.list(book.list(), book.limit, session.csrf, session.takeNotice()))
     }
 
     /**
      * Fremde Seiten dürfen nichts abschicken: Ein `Origin` muss zum `Host` passen, `Sec-Fetch-Site`
-     * darf nicht `cross-site`/`same-site` sein. Fehlen beide (alte Browser), schützen Cookie und Token.
+     * darf nicht `cross-site`/`same-site` sein. `Origin: null` (schicken Browser bei strenger
+     * Referrer-Regel) gilt nur zusammen mit `Sec-Fetch-Site: same-origin`, das keine Seite fälschen
+     * kann. Fehlen beide (alte Browser), schützen Cookie und Token.
      */
     private fun sameOrigin(request: RawRequest): Boolean {
         val site = request.header("sec-fetch-site")
         if (site != null && site != "same-origin" && site != "none") return false
         val origin = request.header("origin") ?: return true
+        if (origin == "null") return site == "same-origin"
         val host = request.header("host") ?: return false
         return origin == "http://$host"
     }
@@ -166,7 +184,8 @@ class BookmarkSite(
                 "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
             "X-Content-Type-Options" to "nosniff",
             "X-Frame-Options" to "DENY",
-            "Referrer-Policy" to "no-referrer",
+            // Nicht `no-referrer`: dann schicken Browser bei Formularen `Origin: null`.
+            "Referrer-Policy" to "same-origin",
         )
     }
 }

@@ -50,7 +50,7 @@ class BookmarkSiteTest {
 
     private var now = 1_000_000L
     private val book = FakeBook()
-    private val code = "ABCDEFGHJK"
+    private var code = "ABCDEFGHJK"
     private val home: InetAddress = InetAddress.getByName("192.168.1.20")
     private val site = BookmarkSite(book, { code }, { now }, SecureRandom())
 
@@ -103,6 +103,9 @@ class BookmarkSiteTest {
         assertTrue(ClientPolicy.isAllowed(InetAddress.getByName("172.20.0.1")))
         assertTrue(ClientPolicy.isAllowed(InetAddress.getByName("fd12:3456::1")))
         assertTrue(ClientPolicy.isAllowed(InetAddress.getLoopbackAddress()))
+        assertTrue(ClientPolicy.isAllowed(InetAddress.getByName("100.64.0.1")))
+        assertTrue(ClientPolicy.isAllowed(InetAddress.getByName("100.127.255.254")))
+        assertFalse(ClientPolicy.isAllowed(InetAddress.getByName("100.128.0.1")))
         assertFalse(ClientPolicy.isAllowed(InetAddress.getByName("172.32.0.1")))
         assertFalse(ClientPolicy.isAllowed(InetAddress.getByName("2001:db8::1")))
         assertFalse(ClientPolicy.isAllowed(null))
@@ -148,7 +151,7 @@ class BookmarkSiteTest {
         val token = request("GET", "/").cookie(BookmarkSite.LOGIN_COOKIE)!!
         val locked = request("POST", "/login", mapOf(BookmarkSite.LOGIN_COOKIE to token), mapOf("token" to token, "code" to code))
         assertEquals(429, locked.status)
-        assertTrue(locked.text().contains("Zu viele Fehlversuche"))
+        assertTrue(locked.text().contains("Zu viele Fehlversuche. Bitte in 15 Minuten"))
         // Andere Adresse ist nicht betroffen.
         val other = InetAddress.getByName("192.168.1.21")
         val t2 = request("GET", "/", remote = other).cookie(BookmarkSite.LOGIN_COOKIE)!!
@@ -205,9 +208,13 @@ class BookmarkSiteTest {
         val crossSite = request("POST", "/add", cookies, mapOf("csrf" to csrf, "title" to "A", "url" to "https://a.example.org/"), extra = mapOf("sec-fetch-site" to "cross-site"))
         assertEquals(403, crossSite.status)
         assertTrue(book.rows.isEmpty())
-        // Gleiche Herkunft geht.
+        val nullOrigin = request("POST", "/add", cookies, mapOf("csrf" to csrf, "title" to "A", "url" to "https://a.example.org/"), extra = mapOf("origin" to "null"))
+        assertEquals(403, nullOrigin.status)
+        assertTrue(book.rows.isEmpty())
+        // Gleiche Herkunft geht, auch mit `Origin: null`, wenn der Browser same-origin meldet.
         request("POST", "/add", cookies, mapOf("csrf" to csrf, "title" to "A", "url" to "https://a.example.org/"), extra = mapOf("origin" to "http://192.168.1.5:47611", "sec-fetch-site" to "same-origin"))
-        assertEquals(1, book.rows.size)
+        request("POST", "/add", cookies, mapOf("csrf" to csrf, "title" to "B", "url" to "https://b.example.org/"), extra = mapOf("origin" to "null", "sec-fetch-site" to "same-origin"))
+        assertEquals(2, book.rows.size)
     }
 
     @Test
@@ -230,14 +237,41 @@ class BookmarkSiteTest {
         assertTrue(request("GET", "/", cookies).text().contains("action=\"/login\""))
 
         val (s2, c2) = login()
-        site.endAllSessions()
+        site.changeCode { code = "KJHGFEDCBA" }
         assertTrue(request("GET", "/", mapOf(BookmarkSite.SESSION_COOKIE to s2)).text().contains("action=\"/login\""))
+        val old = request("GET", "/").cookie(BookmarkSite.LOGIN_COOKIE)!!
+        assertEquals(401, request("POST", "/login", mapOf(BookmarkSite.LOGIN_COOKIE to old), mapOf("token" to old, "code" to "ABCDEFGHJK")).status)
+        assertEquals(303, request("POST", "/login", mapOf(BookmarkSite.LOGIN_COOKIE to old), mapOf("token" to old, "code" to "kjhgf-edcba")).status)
+        code = "ABCDEFGHJK"
 
         val (s3, c3) = login()
         val out = request("POST", "/logout", mapOf(BookmarkSite.SESSION_COOKIE to s3), mapOf("csrf" to c3))
         assertEquals(303, out.status)
         assertTrue(request("GET", "/", mapOf(BookmarkSite.SESSION_COOKIE to s3)).text().contains("action=\"/login\""))
         assertTrue(csrf != c2)
+    }
+
+    @Test
+    fun `nur über IP-Adresse oder localhost als Host (gegen DNS-Rebinding)`() {
+        for (host in listOf("192.168.1.5", "192.168.1.5:47611", "localhost:47611", "[fd12::1]:47611", "[::1]")) {
+            assertEquals(host, 200, request("GET", "/", extra = mapOf("host" to host)).status)
+        }
+        for (host in listOf("evil.example:47611", "evil.example", "192.168.1.5:abc", "192.168.1.5.evil.example", "[fd12::1", "", "999.1.1.1")) {
+            assertEquals(host, 403, request("GET", "/", extra = mapOf("host" to host)).status)
+        }
+        val token = request("GET", "/").cookie(BookmarkSite.LOGIN_COOKIE)!!
+        val rebound = request("POST", "/login", mapOf(BookmarkSite.LOGIN_COOKIE to token), mapOf("token" to token, "code" to code), extra = mapOf("host" to "evil.example:47611", "origin" to "http://evil.example:47611"))
+        assertEquals(403, rebound.status)
+        assertNull(rebound.cookie(BookmarkSite.SESSION_COOKIE))
+    }
+
+    @Test
+    fun `zweiter Tab macht das offene Anmeldeformular nicht ungültig`() {
+        val first = request("GET", "/").cookie(BookmarkSite.LOGIN_COOKIE)!!
+        val second = request("GET", "/", mapOf(BookmarkSite.LOGIN_COOKIE to first)).cookie(BookmarkSite.LOGIN_COOKIE)
+        assertEquals(first, second)
+        // Kein gültiges Token im Cookie: neues.
+        assertTrue(request("GET", "/", mapOf(BookmarkSite.LOGIN_COOKIE to "<x>")).cookie(BookmarkSite.LOGIN_COOKIE) != "<x>")
     }
 
     @Test

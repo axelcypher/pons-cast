@@ -60,13 +60,19 @@ sonst ein freier); der Startbildschirm zeigt Adresse(n) und Zugangscode.
 - **Seiten:** `GET /` (Anmeldung oder Liste), `GET /style.css`, `POST /login`, `/logout`, `/add`,
   `/rename`, `/remove`, `/move`. Reines HTML mit Formularen, nach jedem POST Weiterleitung (303)
   auf `/` mit einmaligem Hinweis.
-- **Wer:** nur Clients aus privaten IPv4-Bereichen, IPv6 ULA, Link-Local und Loopback (`adb forward`),
-  alle anderen bekommen 403 (`ClientPolicy`).
+- **Wer:** nur Clients aus privaten IPv4-Bereichen, 100.64.0.0/10 (manche VPNs), IPv6 ULA,
+  Link-Local und Loopback (`adb forward`), alle anderen bekommen 403 (`ClientPolicy`). Dazu muss
+  `Host` eine IP-Adresse oder `localhost` sein (`HostPolicy`, gegen DNS-Rebinding: eine fremde
+  Seite, deren Name auf den Fernseher umgebogen wird, bekommt 403). Aufruf also über die Adresse,
+  die der Fernseher anzeigt, nicht über einen Namen aus dem Router.
 - **Anmeldung:** eigener Zugangscode (`AccessCodes`, 10 Zeichen aus 31 ohne Verwechsler, knapp 50 Bit,
   nicht die Kopplungs-PIN), in `ReceiverSettings` gespeichert (kein Backup), am TV angezeigt;
   „Neuer Code“ erzeugt einen neuen und meldet alle ab. Eingabe ohne Rücksicht auf Groß-/Kleinschreibung
-  und Bindestriche, Vergleich in konstanter Zeit. Das Formular trägt ein Einmal-Token, das als Cookie
-  `pc_login` gegengeprüft wird.
+  und Bindestriche, Vergleich in konstanter Zeit. Das Formular trägt ein Token, das als Cookie
+  `pc_login` gegengeprüft wird (ein vorhandenes gültiges Cookie wird weiterverwendet, damit ein
+  zweiter Tab das offene Formular nicht ungültig macht). Sperrprüfung, Codevergleich, Zählen und
+  Anlegen der Sitzung laufen unter einer Sperre; „Neuer Code“ (`BookmarkSite.changeCode`) nimmt
+  dieselbe, damit nach dem Wechsel keine Sitzung mit dem alten Code übrig bleibt.
 - **Bremse (`LoginThrottle`):** 5 Fehlversuche je Adresse in 15 Minuten sperren diese Adresse für
   15 Minuten, 20 Fehlversuche aller Adressen sperren alle für 15 Minuten (gegen Versuche von vielen
   Adressen; in Kauf genommen, dass dann auch berechtigte Anmeldungen warten müssen).
@@ -78,7 +84,9 @@ sonst ein freier); der Startbildschirm zeigt Adresse(n) und Zugangscode.
   `Sec-Fetch-Site: cross-site/same-site`. Ohne gültige Sitzung oder Token ändert sich nichts.
 - **Ausgabe:** alles durch `Pages.esc`, CSP `default-src 'none'; style-src 'self'; form-action 'self';
   frame-ancestors 'none'; base-uri 'none'`, dazu `X-Frame-Options: DENY`, `nosniff`,
-  `Referrer-Policy: no-referrer`, `Cache-Control: no-store`.
+  `Referrer-Policy: same-origin`, `Cache-Control: no-store`. Nicht `no-referrer`: dann schicken
+  Browser bei Formularen `Origin: null`. `Origin: null` gilt nur zusammen mit
+  `Sec-Fetch-Site: same-origin`. Antworten mit ungültigen Kopfzeilen ersetzt der Server durch 500.
 - **Liste (`FileBookmarkBook`):** `noBackupFilesDir/bookmarks.json` (`version`, `revision`,
   `items`), atomar geschrieben. Regeln und Änderungen kommen aus `Bookmarks` in `protocol`
   (höchstens 60 Einträge, URL ≤ 2048 Zeichen ohne Zugangsdaten und nach `Validation.requireUrl`,

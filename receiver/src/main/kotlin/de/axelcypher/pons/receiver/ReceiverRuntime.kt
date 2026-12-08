@@ -175,8 +175,7 @@ class ReceiverRuntime(private val app: Application) {
 
     /** Neuer Zugangscode für die Lesezeichen-Seite; alle Angemeldeten müssen neu anmelden. */
     fun regenerateWebCode() {
-        webCodeFlow.value = settings.regenerateWebCode()
-        site.endAllSessions()
+        site.changeCode { webCodeFlow.value = settings.regenerateWebCode() }
     }
 
     /** Neuer Name: Engine neu (offene Kopplung verfällt), im Netz neu anmelden. */

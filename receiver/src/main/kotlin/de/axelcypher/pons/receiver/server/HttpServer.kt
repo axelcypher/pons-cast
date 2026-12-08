@@ -42,7 +42,14 @@ class RawResponse(
     val body: ByteArray,
     val contentType: String = HttpResponse.CONTENT_TYPE,
     val headers: List<Pair<String, String>> = emptyList(),
-)
+) {
+    /** Keine Zeilenumbrüche in Namen, Werten und Inhaltstyp, kein `:` im Namen (sonst Header-Injection). */
+    fun headersValid(): Boolean =
+        contentType.none(::isLineBreak) &&
+            headers.all { (name, value) -> name.isNotEmpty() && name.none { isLineBreak(it) || it == ':' } && value.none(::isLineBreak) }
+
+    private fun isLineBreak(c: Char) = c == '\r' || c == '\n'
+}
 
 /** Was der Server bedient: Anfragen und eigene Fehlerantworten (Absage, kaputte Anfrage, Ausnahme). */
 interface RawHandler {
@@ -195,12 +202,15 @@ class HttpServer(
             drain(client)
         } catch (_: IOException) {
             // Client hat schon geschlossen.
+        } catch (_: IllegalArgumentException) {
+            // Ungültige Kopfzeile in einer Fehlerantwort: Verbindung schließen, Server läuft weiter.
         }
     }
 
     private fun invoke(request: RawRequest): RawResponse =
         try {
-            site.handle(request)
+            // Ungültige Kopfzeilen nicht erst beim Schreiben merken (dort würde der Thread sterben).
+            site.handle(request).takeIf { it.headersValid() } ?: site.error(ErrorCode.INTERNAL, "Interner Fehler")
         } catch (_: Exception) {
             site.error(ErrorCode.INTERNAL, "Interner Fehler")
         }
@@ -259,8 +269,8 @@ class HttpServer(
                 append("Content-Type: ").append(response.contentType).append("\r\n")
                 append("Content-Length: ").append(response.body.size).append("\r\n")
                 append("Cache-Control: no-store\r\n")
+                require(response.headersValid()) { "Kopfzeile ungültig" }
                 for ((name, value) in response.headers) {
-                    require(name.none { it == '\r' || it == '\n' || it == ':' } && value.none { it == '\r' || it == '\n' }) { "Kopfzeile ungültig" }
                     append(name).append(": ").append(value).append("\r\n")
                 }
                 append("Connection: close\r\n\r\n")

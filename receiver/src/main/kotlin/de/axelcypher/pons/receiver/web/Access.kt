@@ -1,9 +1,11 @@
 package de.axelcypher.pons.receiver.web
 
+import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Zugangscode der Lesezeichen-Seite: 10 Zeichen aus 31 ohne Verwechsler (kein 0/O, 1/I/L), also
@@ -28,15 +30,41 @@ object AccessCodes {
 }
 
 /**
- * Wer die Seite überhaupt sieht: Heimnetz und VPN (private IPv4-Bereiche, IPv6 ULA, Link-Local)
- * sowie Loopback (z. B. `adb forward` vom PC). Alles andere bekommt 403, auch wenn ein Router die
- * Seite nach außen weiterleiten würde.
+ * Wer die Seite überhaupt sieht: Heimnetz und VPN (private IPv4-Bereiche, 100.64.0.0/10 wie bei
+ * manchen VPNs, IPv6 ULA, Link-Local) sowie Loopback (z. B. `adb forward` vom PC). Alles andere
+ * bekommt 403, auch wenn ein Router die Seite nach außen weiterleiten würde.
  */
 object ClientPolicy {
     fun isAllowed(address: InetAddress?): Boolean {
         if (address == null) return false
         if (address.isLoopbackAddress || address.isSiteLocalAddress || address.isLinkLocalAddress) return true
-        return address is Inet6Address && (address.address[0].toInt() and 0xFE) == 0xFC
+        val bytes = address.address
+        return when (address) {
+            is Inet4Address -> (bytes[0].toInt() and 0xFF) == 100 && (bytes[1].toInt() and 0xC0) == 64
+            is Inet6Address -> (bytes[0].toInt() and 0xFE) == 0xFC
+            else -> false
+        }
+    }
+}
+
+/**
+ * Gegen DNS-Rebinding: Die Seite antwortet nur, wenn der Browser sie über eine IP-Adresse oder
+ * `localhost` aufruft (so zeigt der Fernseher sie an). Eine fremde Seite, deren Name plötzlich auf
+ * den Fernseher zeigt, schickt ihren eigenen Namen als `Host` und bekommt 403.
+ */
+object HostPolicy {
+    private val IPV4 = Regex("^(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(\\.(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}$")
+    private val IPV6 = Regex("^\\[[0-9A-Fa-f:.]{2,45}]$")
+    private val PORT = Regex("^:\\d{1,5}$")
+
+    fun isAllowed(host: String?): Boolean {
+        if (host == null) return false
+        val split = if (host.startsWith("[")) host.indexOf(']') + 1 else host.indexOf(':').let { if (it < 0) host.length else it }
+        if (split <= 0) return false
+        val name = host.substring(0, split)
+        val port = host.substring(split)
+        if (port.isNotEmpty() && !PORT.matches(port)) return false
+        return name.equals("localhost", ignoreCase = true) || IPV4.matches(name) || IPV6.matches(name)
     }
 }
 
@@ -98,8 +126,15 @@ class LoginThrottle(
 class Session internal constructor(val id: String, val csrf: String, val createdAtMs: Long) {
     @Volatile internal var lastSeenMs: Long = createdAtMs
 
-    /** Hinweis für die nächste Seite (nach einer Änderung), einmal angezeigt. */
-    @Volatile var notice: Notice? = null
+    private val pending = AtomicReference<Notice?>(null)
+
+    /** Hinweis für die nächste Seite (nach einer Änderung). */
+    var notice: Notice?
+        get() = pending.get()
+        set(value) = pending.set(value)
+
+    /** Holt den Hinweis und löscht ihn in einem Schritt, damit er genau einmal erscheint. */
+    fun takeNotice(): Notice? = pending.getAndSet(null)
 }
 
 class Notice(val text: String, val isError: Boolean)
@@ -162,6 +197,9 @@ class Sessions(
                 }
             }
         }
+
+        /** Sieht aus wie ein [token] (32 Hex-Zeichen). */
+        fun isToken(value: String?): Boolean = value != null && value.length == 32 && value.all { it in HEX }
 
         fun sameToken(a: String?, b: String?): Boolean =
             a != null && b != null && MessageDigest.isEqual(a.toByteArray(Charsets.UTF_8), b.toByteArray(Charsets.UTF_8))
