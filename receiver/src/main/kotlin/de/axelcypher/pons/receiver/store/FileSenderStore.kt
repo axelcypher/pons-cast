@@ -158,6 +158,18 @@ class FileSenderStore(private val file: File, private val wrapper: KeyWrapper) :
                 senders.values.map { Entry(it.id, it.name, Hex.encode(wrapper.wrap(it.key)), it.pairedAtMs) },
         )
         val bytes = Protocol.json.encodeToString(Content.serializer(), content).toByteArray(Charsets.UTF_8)
+        AtomicFiles.write(file, bytes, "Gekoppelte Geräte konnten nicht gespeichert werden")
+    }
+
+    private companion object {
+        const val FORMAT_VERSION = 1
+        const val KEY_BYTES = 32
+    }
+}
+
+/** Schreibt atomar: temporäre Datei, `fsync`, umbenennen. Scheitert es, bleibt die alte Datei. */
+internal object AtomicFiles {
+    fun write(file: File, bytes: ByteArray, failure: String) {
         file.parentFile?.mkdirs()
         val temp = File(file.parentFile, "${file.name}.tmp")
         FileOutputStream(temp).use { out ->
@@ -166,13 +178,8 @@ class FileSenderStore(private val file: File, private val wrapper: KeyWrapper) :
         }
         if (!temp.renameTo(file)) {
             temp.delete()
-            throw IOException("Gekoppelte Geräte konnten nicht gespeichert werden")
+            throw IOException(failure)
         }
-    }
-
-    private companion object {
-        const val FORMAT_VERSION = 1
-        const val KEY_BYTES = 32
     }
 }
 

@@ -48,7 +48,10 @@ import de.axelcypher.pons.receiver.R
 import de.axelcypher.pons.receiver.ReceiverRuntime
 import de.axelcypher.pons.receiver.TimeText
 import de.axelcypher.pons.receiver.UpdateStatus
+import de.axelcypher.pons.receiver.WebStatus
 import de.axelcypher.pons.receiver.store.SenderSummary
+import de.axelcypher.pons.receiver.web.AccessCodes
+import de.axelcypher.pons.receiver.web.LocalAddresses
 import de.axelcypher.pons.update.ApkInstaller
 import de.axelcypher.pons.update.InstallState
 import kotlinx.coroutines.delay
@@ -70,6 +73,7 @@ class HomeActions(
     val removeSender: (String) -> Unit,
     val openOverlaySettings: () -> Unit,
     val openInstallSettings: () -> Unit,
+    val regenerateWebCode: () -> Unit,
 )
 
 /** Startbildschirm für 960×540 dp mit Rand gegen Overscan; alles per Steuerkreuz erreichbar. */
@@ -82,6 +86,9 @@ fun HomeScreen(runtime: ReceiverRuntime, hints: Hints, actions: HomeActions) {
     val senders by runtime.store.list.collectAsState()
     val update by runtime.update.collectAsState()
     val install by ApkInstaller.state.collectAsState()
+    val web by runtime.web.collectAsState()
+    val webCode by runtime.webCode.collectAsState()
+    val bookmarks by runtime.bookmarks.rows.collectAsState()
     var renaming by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -109,7 +116,10 @@ fun HomeScreen(runtime: ReceiverRuntime, hints: Hints, actions: HomeActions) {
                     Spacer(Modifier.weight(1f))
                     Text(stringResource(R.string.version_label, runtime.versionLabel), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                SenderList(senders, actions.removeSender, Modifier.weight(1f))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    WebPanel(web, webCode, bookmarks.size, actions.regenerateWebCode)
+                    SenderList(senders, actions.removeSender, Modifier.weight(1f))
+                }
             }
         }
     }
@@ -159,6 +169,44 @@ private fun Hint(text: String, action: String? = null, onAction: () -> Unit = {}
         if (action != null) TvButton(action, onClick = onAction)
     }
 }
+
+/** Wo und mit welchem Code die Lesezeichen-Seite erreichbar ist. */
+@Composable
+private fun WebPanel(web: WebStatus, code: String, count: Int, onNewCode: () -> Unit) {
+    var addresses by remember { mutableStateOf(LocalAddresses.homeIpv4()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(ADDRESS_REFRESH_MS)
+            addresses = LocalAddresses.homeIpv4()
+        }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(stringResource(R.string.web_title, count), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        val where = when {
+            web !is WebStatus.Ready -> stringResource(R.string.web_unavailable)
+            addresses.isEmpty() -> stringResource(R.string.web_no_network)
+            else -> addresses.joinToString("  ") { LocalAddresses.url(it, web.port) }
+        }
+        Text(where, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(
+                stringResource(R.string.web_code, AccessCodes.format(code)),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            TvButton(stringResource(R.string.web_new_code), onClick = onNewCode)
+        }
+    }
+}
+
+private const val ADDRESS_REFRESH_MS = 30_000L
 
 @Composable
 private fun SenderList(senders: List<SenderSummary>, onRemove: (String) -> Unit, modifier: Modifier = Modifier) {

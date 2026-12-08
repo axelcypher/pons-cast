@@ -23,18 +23,49 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
 
+/** Eine Anfrage mit allem, was der Server weiß; Kopfnamen klein geschrieben. */
+class RawRequest(
+    val method: String,
+    val path: String,
+    val query: String,
+    val headers: Map<String, String>,
+    val body: ByteArray,
+    /** Adresse des Clients, `null` nur in Tests ohne Socket. */
+    val remote: InetAddress?,
+) {
+    fun header(name: String): String? = headers[name.lowercase()]
+}
+
+/** Eine Antwort; `Content-Length`, `Cache-Control: no-store` und `Connection: close` setzt der Server. */
+class RawResponse(
+    val status: Int,
+    val body: ByteArray,
+    val contentType: String = HttpResponse.CONTENT_TYPE,
+    val headers: List<Pair<String, String>> = emptyList(),
+)
+
+/** Was der Server bedient: Anfragen und eigene Fehlerantworten (Absage, kaputte Anfrage, Ausnahme). */
+interface RawHandler {
+    fun handle(request: RawRequest): RawResponse
+
+    fun error(code: ErrorCode, message: String): RawResponse
+}
+
 /**
- * Schlanker HTTP/1.1-Server für das Protokoll (docs/receiver.md): eine Anfrage je Verbindung
- * (`Connection: close`), Körper nur mit `Content-Length`, kein Chunked, kein Keep-Alive. Jede
- * Anfrage geht an [handler] (in der App `ReceiverEngine.handle`), die Antwort ist immer JSON.
+ * Schlanker HTTP/1.1-Server (docs/receiver.md): eine Anfrage je Verbindung (`Connection: close`),
+ * Körper nur mit `Content-Length`, kein Chunked, kein Keep-Alive. Für das Protokoll (in der App
+ * `ReceiverEngine.handle`, Antwort JSON) und die Lesezeichen-Seite (eigener [RawHandler]).
  *
  * Grenzen gegen Störer im Heimnetz: Kopf und Körper begrenzt, Lese-Timeout je Lesevorgang und eine
  * Frist für die ganze Anfrage, höchstens [Config.maxConnections] gleichzeitige Verbindungen.
  */
 class HttpServer(
-    private val handler: (HttpRequest) -> HttpResponse,
+    private val site: RawHandler,
     private val config: Config = Config(),
 ) : Closeable {
+    /** Für das Protokoll: Pfad ohne Query und Körper an [handler], Fehler im `ErrorBody`-Format. */
+    constructor(handler: (HttpRequest) -> HttpResponse, config: Config = Config()) : this(ProtocolSite(handler), config)
+
     class Config(
         /** Gewünschter Port; ist er belegt und [fallbackToFreePort] an, nimmt der Server einen freien. */
         val port: Int = Protocol.DEFAULT_PORT,
@@ -138,7 +169,7 @@ class HttpServer(
     private fun reject(client: Socket) {
         try {
             client.soTimeout = REJECT_TIMEOUT_MS
-            write(client.getOutputStream(), error(ErrorCode.TOO_MANY_ATTEMPTS, "Zu viele Verbindungen, bitte gleich noch einmal versuchen"))
+            write(client.getOutputStream(), site.error(ErrorCode.TOO_MANY_ATTEMPTS, "Zu viele Verbindungen, bitte gleich noch einmal versuchen"))
         } catch (_: IOException) {
             // Absage ist nur ein Hinweis.
         } finally {
@@ -150,9 +181,9 @@ class HttpServer(
         val response = try {
             client.tcpNoDelay = true
             val input = DeadlineInput(client, config.readTimeoutMs, System.currentTimeMillis() + config.requestDeadlineMs)
-            when (val parsed = RequestParser(input, config.maxHeadBytes, config.maxBodyBytes) { sendContinue(client) }.parse()) {
+            when (val parsed = RequestParser(input, config.maxHeadBytes, config.maxBodyBytes, client.inetAddress) { sendContinue(client) }.parse()) {
                 is RequestParser.Result.Ok -> invoke(parsed.request)
-                is RequestParser.Result.Bad -> error(parsed.code, parsed.message)
+                is RequestParser.Result.Bad -> site.error(parsed.code, parsed.message)
             }
         } catch (_: SocketTimeoutException) {
             return // zu langsam: Verbindung einfach schließen
@@ -167,11 +198,11 @@ class HttpServer(
         }
     }
 
-    private fun invoke(request: HttpRequest): HttpResponse =
+    private fun invoke(request: RawRequest): RawResponse =
         try {
-            handler(request)
+            site.handle(request)
         } catch (_: Exception) {
-            error(ErrorCode.INTERNAL, "Interner Fehler")
+            site.error(ErrorCode.INTERNAL, "Interner Fehler")
         }
 
     private fun sendContinue(client: Socket) {
@@ -222,15 +253,16 @@ class HttpServer(
         private const val MAX_DRAIN_BYTES = 128 * 1024
         private const val BUFFER_SIZE = 8 * 1024
 
-        internal fun error(code: ErrorCode, message: String): HttpResponse =
-            HttpResponse.json(code.httpStatus, Protocol.json.encodeToString(ErrorBody.serializer(), ErrorBody(code, message)))
-
-        internal fun write(out: OutputStream, response: HttpResponse) {
+        internal fun write(out: OutputStream, response: RawResponse) {
             val head = buildString {
                 append("HTTP/1.1 ").append(response.status).append(' ').append(reason(response.status)).append("\r\n")
-                append("Content-Type: ").append(HttpResponse.CONTENT_TYPE).append("\r\n")
+                append("Content-Type: ").append(response.contentType).append("\r\n")
                 append("Content-Length: ").append(response.body.size).append("\r\n")
                 append("Cache-Control: no-store\r\n")
+                for ((name, value) in response.headers) {
+                    require(name.none { it == '\r' || it == '\n' || it == ':' } && value.none { it == '\r' || it == '\n' }) { "Kopfzeile ungültig" }
+                    append(name).append(": ").append(value).append("\r\n")
+                }
                 append("Connection: close\r\n\r\n")
             }
             out.write(head.toByteArray(Charsets.ISO_8859_1))
@@ -241,6 +273,7 @@ class HttpServer(
         private fun reason(status: Int): String =
             when (status) {
                 200 -> "OK"
+                303 -> "See Other"
                 400 -> "Bad Request"
                 401 -> "Unauthorized"
                 403 -> "Forbidden"
@@ -254,6 +287,17 @@ class HttpServer(
                 else -> "Status"
             }
     }
+}
+
+/** Bindet einen Protokoll-Handler an den Server: JSON hin und her, Fehler als `ErrorBody`. */
+internal class ProtocolSite(private val handler: (HttpRequest) -> HttpResponse) : RawHandler {
+    override fun handle(request: RawRequest): RawResponse {
+        val response = handler(HttpRequest(request.method, request.path, request.body))
+        return RawResponse(response.status, response.body)
+    }
+
+    override fun error(code: ErrorCode, message: String): RawResponse =
+        RawResponse(code.httpStatus, Protocol.json.encodeToString(ErrorBody.serializer(), ErrorBody(code, message)).toByteArray(Charsets.UTF_8))
 }
 
 /**
@@ -297,10 +341,11 @@ internal class RequestParser(
     private val input: InputStream,
     private val maxHeadBytes: Int,
     private val maxBodyBytes: Int,
+    private val remote: InetAddress? = null,
     private val onExpectContinue: () -> Unit = {},
 ) {
     sealed interface Result {
-        class Ok(val request: HttpRequest) : Result
+        class Ok(val request: RawRequest) : Result
 
         class Bad(val code: ErrorCode, val message: String) : Result
     }
@@ -317,7 +362,7 @@ internal class RequestParser(
             Result.Bad(e.code, e.message ?: e.code.name)
         }
 
-    private fun read(): HttpRequest {
+    private fun read(): RawRequest {
         val requestLine = readLine() ?: throw IOException("Verbindung ohne Anfrage geschlossen")
         val parts = requestLine.split(' ')
         if (parts.size != 3) bad("Ungültige Anfragezeile")
@@ -328,6 +373,7 @@ internal class RequestParser(
 
         var contentLength: Int? = null
         var expectContinue = false
+        val headers = LinkedHashMap<String, String>()
         while (true) {
             val line = readLine() ?: throw IOException("Verbindung im Kopf geschlossen")
             if (line.isEmpty()) break
@@ -337,7 +383,9 @@ internal class RequestParser(
             val name = line.substring(0, colon)
             if (!name.all(::isTokenChar)) bad("Ungültiger Name in der Kopfzeile")
             val value = line.substring(colon + 1).trim(' ', '\t')
-            when (name.lowercase()) {
+            val key = name.lowercase()
+            headers[key] = headers[key]?.let { it + (if (key == "cookie") "; " else ", ") + value } ?: value
+            when (key) {
                 "content-length" -> {
                     val length = value.takeIf { it.isNotEmpty() && it.length <= 10 && it.all(Char::isDigit) }?.toLongOrNull()
                         ?: bad("Ungültige Content-Length")
@@ -352,7 +400,7 @@ internal class RequestParser(
         val length = contentLength ?: 0
         if (expectContinue && length > 0) onExpectContinue()
         val body = readBody(length)
-        return HttpRequest(method, target.substringBefore('?'), body)
+        return RawRequest(method, target.substringBefore('?'), target.substringAfter('?', ""), headers, body, remote)
     }
 
     private fun readBody(length: Int): ByteArray {

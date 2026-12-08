@@ -46,6 +46,15 @@ Gerät mit Debug-Build müsste die App erst deinstallieren.
 
    Der Startbildschirm zeigt „Bereit“ und weist auf fehlende Freigaben hin ([receiver.md](receiver.md)).
 
+6. Lesezeichen-Seite: Adresse und Zugangscode stehen auf dem Startbildschirm. Aus der Ferne per
+   Bildschirmfoto ablesen und die Seite im Browser öffnen (Heimnetz oder VPN):
+
+   ```sh
+   adb -s <tv-ip>:5555 exec-out screencap -p > tv.png
+   # ohne VPN-Route auch über ADB weiterleiten, dann http://localhost:47611/ öffnen
+   adb -s <tv-ip>:5555 forward tcp:47611 tcp:47611
+   ```
+
 ## Tablet und Handy
 
 1. Entwickleroptionen freischalten: Einstellungen → Über das Tablet/Telefon (Samsung: →

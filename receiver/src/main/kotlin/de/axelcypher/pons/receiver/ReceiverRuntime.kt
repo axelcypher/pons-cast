@@ -12,8 +12,10 @@ import de.axelcypher.pons.receiver.playback.ExoPlaybackController
 import de.axelcypher.pons.receiver.playback.PlaybackCommandHandler
 import de.axelcypher.pons.receiver.playback.ReceiverPolicy
 import de.axelcypher.pons.receiver.server.HttpServer
+import de.axelcypher.pons.receiver.store.FileBookmarkBook
 import de.axelcypher.pons.receiver.store.FileSenderStore
 import de.axelcypher.pons.receiver.store.SenderSummary
+import de.axelcypher.pons.receiver.web.BookmarkSite
 import de.axelcypher.pons.update.ApkInstaller
 import de.axelcypher.pons.update.App
 import de.axelcypher.pons.update.Updater
@@ -64,6 +66,15 @@ sealed interface PairingResult {
     }
 }
 
+/** Zustand der Lesezeichen-Seite. */
+sealed interface WebStatus {
+    data class Ready(val port: Int) : WebStatus
+
+    data object Failed : WebStatus
+
+    data object Stopped : WebStatus
+}
+
 /** Was das Auto-Update gerade tut (die Installation selbst meldet `ApkInstaller.state`). */
 sealed interface UpdateStatus {
     data object Idle : UpdateStatus
@@ -87,6 +98,16 @@ class ReceiverRuntime(private val app: Application) {
     val store = FileSenderStore(File(app.noBackupFilesDir, "senders.json"), KeystoreKeyWrapper())
     val playback = ExoPlaybackController(app, foreground)
     val versionLabel = "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
+
+    val bookmarks = FileBookmarkBook(File(app.noBackupFilesDir, "bookmarks.json"))
+    private val site = BookmarkSite(bookmarks, { settings.webCode })
+    private var webServer: HttpServer? = null
+
+    private val webFlow = MutableStateFlow<WebStatus>(WebStatus.Stopped)
+    val web: StateFlow<WebStatus> = webFlow.asStateFlow()
+
+    private val webCodeFlow = MutableStateFlow(settings.webCode)
+    val webCode: StateFlow<String> = webCodeFlow.asStateFlow()
 
     private val handler = PlaybackCommandHandler(playback, LooperMainThread())
     private val nsd = NsdAdvertiser(app) { name -> updateVisible(name) }
@@ -128,6 +149,18 @@ class ReceiverRuntime(private val app: Application) {
         server = created
         networkFlow.value = NetworkStatus.Ready(port, null)
         nsd.register(settings.name, port, settings.receiverId)
+        startWeb()
+    }
+
+    /** Lesezeichen-Seite auf eigenem Port ([WEB_PORT], sonst ein freier); scheitert sie, läuft der Rest weiter. */
+    private fun startWeb() {
+        val created = HttpServer(site, HttpServer.Config(port = WEB_PORT, maxConnections = WEB_CONNECTIONS))
+        webFlow.value = try {
+            WebStatus.Ready(created.start()).also { webServer = created }
+        } catch (_: IOException) {
+            created.close()
+            WebStatus.Failed
+        }
     }
 
     fun stopNetwork() {
@@ -135,6 +168,15 @@ class ReceiverRuntime(private val app: Application) {
         server?.close()
         server = null
         networkFlow.value = NetworkStatus.Stopped
+        webServer?.close()
+        webServer = null
+        webFlow.value = WebStatus.Stopped
+    }
+
+    /** Neuer Zugangscode für die Lesezeichen-Seite; alle Angemeldeten müssen neu anmelden. */
+    fun regenerateWebCode() {
+        webCodeFlow.value = settings.regenerateWebCode()
+        site.endAllSessions()
     }
 
     /** Neuer Name: Engine neu (offene Kopplung verfällt), im Netz neu anmelden. */
@@ -230,9 +272,11 @@ class ReceiverRuntime(private val app: Application) {
         }
     }
 
-    private companion object {
-        const val IDLE_POLL_MS = 5 * 60_000L
-        const val PAIRING_SAVE_GRACE_MS = 1_500L
+    companion object {
+        const val WEB_PORT = 47611
+        private const val WEB_CONNECTIONS = 6
+        private const val IDLE_POLL_MS = 5 * 60_000L
+        private const val PAIRING_SAVE_GRACE_MS = 1_500L
     }
 }
 

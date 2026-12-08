@@ -9,7 +9,9 @@ Keine nativen Bibliotheken: Media3 und OkHttp sind reines Java/Kotlin, die APK l
 
 | Teil | Datei | Android nötig | Aufgabe |
 | --- | --- | --- | --- |
-| `HttpServer` | `server/HttpServer.kt` | nein | HTTP/1.1 auf `ServerSocket`, reicht Anfragen an `ReceiverEngine.handle` |
+| `HttpServer` | `server/HttpServer.kt` | nein | HTTP/1.1 auf `ServerSocket`; `RawHandler` mit Kopfzeilen und Client-Adresse, für das Protokoll `ProtocolSite` → `ReceiverEngine.handle` |
+| `BookmarkSite` | `web/BookmarkSite.kt`, `web/Pages.kt`, `web/Access.kt`, `web/Forms.kt` | nein | Lesezeichen-Seite: Anmeldung, Sitzungen, Sperre, CSRF, HTML |
+| `FileBookmarkBook` | `store/FileBookmarkBook.kt` | nein | Lesezeichen als JSON-Datei mit `revision` |
 | `PlaybackCommandHandler` | `playback/PlaybackCommandHandler.kt` | nein | `CommandHandler` des Protokolls → `PlaybackControl`, wartet mit Timeout auf den Main-Thread |
 | Regeln | `playback/PlaybackRules.kt`, `Naming.kt` | nein | Header-Aufteilung, Cookie-Bereich, MIME-Hinweis, Zustände, Fehlermeldungen, Adresssperre, Update-Regel, Namen |
 | `FileSenderStore` | `store/FileSenderStore.kt` | nein | `PairedSenderStore` als JSON-Datei, Schlüssel über `KeyWrapper` verpackt |
@@ -46,6 +48,42 @@ Keine nativen Bibliotheken: Media3 und OkHttp sind reines Java/Kotlin, die APK l
   sofort 429 `TOO_MANY_ATTEMPTS`). Fehler kommen im
   `ErrorBody`-Format des Protokolls; Ausnahmen im Handler werden 500 ohne Details.
 - Der Pfad wird ohne Query an die Engine gereicht.
+- Derselbe Server bedient die Lesezeichen-Seite (eigene Instanz, eigener Port, höchstens 6
+  Verbindungen); dort sind Fehlerantworten Klartext statt `ErrorBody`.
+
+## Lesezeichen-Seite (`BookmarkSite`)
+
+Gemeinsame Lesezeichen für Tablet und Handy, gepflegt im Browser am PC oder Handy, im Heimnetz und
+über das VPN (Entscheidung des Auftraggebers vom 08.12.2026). Port 47611 (`ReceiverRuntime.WEB_PORT`,
+sonst ein freier); der Startbildschirm zeigt Adresse(n) und Zugangscode.
+
+- **Seiten:** `GET /` (Anmeldung oder Liste), `GET /style.css`, `POST /login`, `/logout`, `/add`,
+  `/rename`, `/remove`, `/move`. Reines HTML mit Formularen, nach jedem POST Weiterleitung (303)
+  auf `/` mit einmaligem Hinweis.
+- **Wer:** nur Clients aus privaten IPv4-Bereichen, IPv6 ULA, Link-Local und Loopback (`adb forward`),
+  alle anderen bekommen 403 (`ClientPolicy`).
+- **Anmeldung:** eigener Zugangscode (`AccessCodes`, 10 Zeichen aus 31 ohne Verwechsler, knapp 50 Bit,
+  nicht die Kopplungs-PIN), in `ReceiverSettings` gespeichert (kein Backup), am TV angezeigt;
+  „Neuer Code“ erzeugt einen neuen und meldet alle ab. Eingabe ohne Rücksicht auf Groß-/Kleinschreibung
+  und Bindestriche, Vergleich in konstanter Zeit. Das Formular trägt ein Einmal-Token, das als Cookie
+  `pc_login` gegengeprüft wird.
+- **Bremse (`LoginThrottle`):** 5 Fehlversuche je Adresse in 15 Minuten sperren diese Adresse für
+  15 Minuten, 20 Fehlversuche aller Adressen sperren alle für 15 Minuten (gegen Versuche von vielen
+  Adressen; in Kauf genommen, dass dann auch berechtigte Anmeldungen warten müssen).
+- **Sitzung (`Sessions`):** Cookie `pc_session` (128 Bit, `HttpOnly`, `SameSite=Strict`, ohne
+  `Secure`, weil HTTP), nur im Speicher, abgelaufen nach 30 Minuten ohne Anfrage oder nach 8 Stunden,
+  höchstens 16 gleichzeitig. Ein Neustart der App meldet alle ab.
+- **Änderungen:** jedes Formular trägt das CSRF-Token der Sitzung; POST nur mit
+  `application/x-www-form-urlencoded`, ohne fremde `Origin` (muss `http://<Host>` sein) und ohne
+  `Sec-Fetch-Site: cross-site/same-site`. Ohne gültige Sitzung oder Token ändert sich nichts.
+- **Ausgabe:** alles durch `Pages.esc`, CSP `default-src 'none'; style-src 'self'; form-action 'self';
+  frame-ancestors 'none'; base-uri 'none'`, dazu `X-Frame-Options: DENY`, `nosniff`,
+  `Referrer-Policy: no-referrer`, `Cache-Control: no-store`.
+- **Liste (`FileBookmarkBook`):** `noBackupFilesDir/bookmarks.json`, atomar geschrieben, `revision`
+  zählt bei jeder Änderung. Höchstens 60 Einträge, URL ≤ 2048 Zeichen und nach
+  `Validation.requireUrl`, Titel ≤ 300 Zeichen ohne Steuerzeichen, Datei ≤ 40 KiB (die Antwort an
+  die Sender bleibt so unter `MAX_BODY_BYTES`). Gleiche URL ersetzt den Titel und behält Platz und
+  ID. Kaputte Datei → `bookmarks.json.bad`, nicht lesbare wird nicht überschrieben.
 
 ## Auffinden (NSD)
 
@@ -116,7 +154,8 @@ Port. Scheitert die Anmeldung, neuer Versuch nach 30 s. Neuer Name → neue Anme
   (meist falsche PINs; erst nach 1,5 s ohne neuen Sender, weil die Engine vor dem Speichern
   schließt) oder abgelaufen; `PairingResult`), „Name
   ändern“, gekoppelte Geräte mit „Entfernen“, Hinweise auf fehlende Freigaben, Version
-  „X.Y.Z (build N)“. Eigener `TvButton` mit deutlichem Fokusrahmen; Schrift ab 20 sp.
+  „X.Y.Z (build N)“, rechts oben Adresse und Code der Lesezeichen-Seite mit „Neuer Code“. Eigener
+  `TvButton` mit deutlichem Fokusrahmen; Schrift ab 20 sp.
 
 ## Berechtigungen
 
