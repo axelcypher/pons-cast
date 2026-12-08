@@ -81,29 +81,35 @@ class LoginThrottle(
     private val lockMs: Long = 15 * 60_000L,
     private val maxClients: Int = 256,
 ) {
-    private val failures = LinkedHashMap<String, ArrayDeque<Long>>()
+    private class Record {
+        val times = ArrayDeque<Long>()
+        var lockedUntil = 0L
+    }
+
+    private val records = LinkedHashMap<String, Record>()
     private val all = ArrayDeque<Long>()
     private var lockedAllUntil = 0L
 
-    /** Bis wann der Client gesperrt ist, oder `null`. */
+    /** Bis wann der Client gesperrt ist, oder `null`. Eine Sperre dauert immer volle [lockMs]. */
     @Synchronized
     fun lockedUntil(client: String): Long? {
         val now = clock()
         if (lockedAllUntil > now) return lockedAllUntil
-        val mine = failures[client]?.also { prune(it, now) } ?: return null
-        if (mine.size < perClient) return null
-        val until = mine.last() + lockMs
-        return until.takeIf { it > now }
+        return records[client]?.lockedUntil?.takeIf { it > now }
     }
 
     @Synchronized
     fun failure(client: String) {
         val now = clock()
-        val mine = failures.remove(client) ?: ArrayDeque()
-        prune(mine, now)
-        mine.addLast(now)
-        failures[client] = mine // ans Ende: zuletzt aktiv
-        while (failures.size > maxClients) failures.remove(failures.keys.first())
+        val mine = records.remove(client) ?: Record()
+        prune(mine.times, now)
+        mine.times.addLast(now)
+        if (mine.times.size >= perClient) {
+            mine.lockedUntil = now + lockMs
+            mine.times.clear()
+        }
+        records[client] = mine // ans Ende: zuletzt aktiv
+        while (records.size > maxClients) records.remove(records.keys.first())
         prune(all, now)
         all.addLast(now)
         if (all.size >= overall) {
@@ -114,7 +120,7 @@ class LoginThrottle(
 
     @Synchronized
     fun success(client: String) {
-        failures.remove(client)
+        records.remove(client)
     }
 
     private fun prune(times: ArrayDeque<Long>, now: Long) {

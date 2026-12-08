@@ -73,8 +73,8 @@ sonst ein freier); der Startbildschirm zeigt Adresse(n) und Zugangscode.
   zweiter Tab das offene Formular nicht ungültig macht). Sperrprüfung, Codevergleich, Zählen und
   Anlegen der Sitzung laufen unter einer Sperre; „Neuer Code“ (`BookmarkSite.changeCode`) nimmt
   dieselbe, damit nach dem Wechsel keine Sitzung mit dem alten Code übrig bleibt.
-- **Bremse (`LoginThrottle`):** 5 Fehlversuche je Adresse in 15 Minuten sperren diese Adresse für
-  15 Minuten, 20 Fehlversuche aller Adressen sperren alle für 15 Minuten (gegen Versuche von vielen
+- **Bremse (`LoginThrottle`):** 5 Fehlversuche je Adresse in 15 Minuten sperren diese Adresse ab dem
+  fünften volle 15 Minuten, 20 Fehlversuche aller Adressen sperren alle für 15 Minuten (gegen Versuche von vielen
   Adressen; in Kauf genommen, dass dann auch berechtigte Anmeldungen warten müssen).
 - **Sitzung (`Sessions`):** Cookie `pc_session` (128 Bit, `HttpOnly`, `SameSite=Strict`, ohne
   `Secure`, weil HTTP), nur im Speicher, abgelaufen nach 30 Minuten ohne Anfrage oder nach 8 Stunden,

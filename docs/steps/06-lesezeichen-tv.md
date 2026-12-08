@@ -1,6 +1,6 @@
 # 06 – Lesezeichen auf dem Fernseher: Speicher, Befehl und Webseite
 
-Status: in Arbeit
+Status: bestanden (9.0, Versuch 1)
 Abhängig von: 02, 05 (Datentypen, Listenoperationen und Befehl `bookmarks` in `protocol`)
 Komplexität: komplex
 

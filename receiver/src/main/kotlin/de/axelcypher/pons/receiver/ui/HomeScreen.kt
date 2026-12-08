@@ -54,7 +54,9 @@ import de.axelcypher.pons.receiver.web.AccessCodes
 import de.axelcypher.pons.receiver.web.LocalAddresses
 import de.axelcypher.pons.update.ApkInstaller
 import de.axelcypher.pons.update.InstallState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** Fehlende Freigaben, die der Startbildschirm erklärt. */
 data class Hints(
@@ -173,11 +175,12 @@ private fun Hint(text: String, action: String? = null, onAction: () -> Unit = {}
 /** Wo und mit welchem Code die Lesezeichen-Seite erreichbar ist. */
 @Composable
 private fun WebPanel(web: WebStatus, code: String, count: Int, onNewCode: () -> Unit) {
-    var addresses by remember { mutableStateOf(LocalAddresses.homeIpv4()) }
+    var addresses by remember { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(Unit) {
+        // Netzwerkschnittstellen abfragen kann dauern: nicht im Main-Thread.
         while (true) {
+            addresses = withContext(Dispatchers.IO) { LocalAddresses.homeIpv4() }
             delay(ADDRESS_REFRESH_MS)
-            addresses = LocalAddresses.homeIpv4()
         }
     }
     Column(
@@ -190,8 +193,9 @@ private fun WebPanel(web: WebStatus, code: String, count: Int, onNewCode: () -> 
         Text(stringResource(R.string.web_title, count), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         val where = when {
             web !is WebStatus.Ready -> stringResource(R.string.web_unavailable)
-            addresses.isEmpty() -> stringResource(R.string.web_no_network)
-            else -> addresses.joinToString("  ") { LocalAddresses.url(it, web.port) }
+            addresses == null -> ""
+            addresses.isNullOrEmpty() -> stringResource(R.string.web_no_network)
+            else -> addresses.orEmpty().joinToString("  ") { LocalAddresses.url(it, web.port) }
         }
         Text(where, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {

@@ -14,3 +14,6 @@ Das Release zum Tag `vX.Y.Z` übernimmt den Abschnitt `## [X.Y.Z]` ([docs/releas
   Videoerkennung, Senden mit Cookies/Referer/User-Agent, YouTube an die YouTube-App des
   Fernsehers, Fernbedienung, Gerätesuche per NSD, Kopplung per PIN, Proxy-Modus (auch HLS),
   Auto-Update.
+- Gemeinsame Lesezeichen: Liste auf dem Fernseher, gepflegt über eine Webseite am Fernseher mit
+  eigenem Zugangscode (Heimnetz und VPN, Sperre nach Fehlversuchen); Tablet und Handy holen sie mit
+  dem Befehl `bookmarks` und zeigen sie auf der Startseite.
