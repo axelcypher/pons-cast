@@ -9,6 +9,7 @@ import de.axelcypher.pons.protocol.SenderIdentity
 import de.axelcypher.pons.protocol.Validation
 import de.axelcypher.pons.sender.cast.CastController
 import de.axelcypher.pons.sender.cast.PairingController
+import de.axelcypher.pons.sender.cast.SharedBookmarksController
 import de.axelcypher.pons.sender.cast.TransportFactory
 import de.axelcypher.pons.sender.detect.VideoDetector
 import de.axelcypher.pons.sender.discovery.ReceiverDiscovery
@@ -54,6 +55,12 @@ class AppGraph(context: Context) {
     private val transports = TransportFactory { HttpTransport(HttpTransport.baseUrl(it.address, it.port)) }
 
     val cast = CastController(identity, { receivers.state.value.selected }, discovery, transports, AndroidProxyHost(app), scope)
+    val sharedBookmarks = SharedBookmarksController(
+        cast::fetchBookmarks,
+        { prefs.getString(KEY_SHARED_BOOKMARKS, null) },
+        { prefs.edit { putString(KEY_SHARED_BOOKMARKS, it) } },
+        scope,
+    )
     val pairing = PairingController(identity, transports, { receivers.add(it) }, scope)
     val updates = UpdateController(app, scope)
     val detector = VideoDetector()
@@ -100,6 +107,7 @@ class AppGraph(context: Context) {
     private companion object {
         const val KEY_ID = "sender_id"
         const val KEY_BOOKMARKS = "bookmarks"
+        const val KEY_SHARED_BOOKMARKS = "shared_bookmarks"
         const val BLOCKLIST = "blocklist/hosts.txt"
     }
 }

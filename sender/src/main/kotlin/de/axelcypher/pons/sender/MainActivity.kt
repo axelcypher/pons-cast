@@ -113,6 +113,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        // Eine laufende Lesezeichen-Abfrage könnte sonst die Fernsehersuche im Hintergrund neu starten.
+        graph().sharedBookmarks.cancel()
         graph().discovery.stop()
         super.onStop()
     }
