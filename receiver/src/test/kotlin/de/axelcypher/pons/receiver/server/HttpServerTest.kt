@@ -219,8 +219,18 @@ class HttpServerTest {
         assertTrue(body.contains("TOO_MANY_ATTEMPTS"))
         release.countDown()
         busy.forEach { socket -> socket.use { assertEquals("HTTP/1.1 200 OK", parseResponse(it.getInputStream()).first) } }
-        // Plätze sind wieder frei.
-        assertEquals("HTTP/1.1 200 OK", exchange("GET /v1/info HTTP/1.1\r\n\r\n").first)
+        // Plätze sind wieder frei. Der Server gibt einen Platz erst nach dem Schließen frei, also
+        // kurz nach der Antwort: wiederholen, bis er frei ist (höchstens 3 s).
+        assertEquals("HTTP/1.1 200 OK", statusWhenFree())
+    }
+
+    private fun statusWhenFree(timeoutMs: Long = 3_000): String {
+        val until = System.currentTimeMillis() + timeoutMs
+        while (true) {
+            val status = exchange("GET /v1/info HTTP/1.1\r\n\r\n").first
+            if (!status.contains("429") || System.currentTimeMillis() > until) return status
+            Thread.sleep(50)
+        }
     }
 
     /** Aus Review 02 Versuch 1 (R1-M1): Nachlaufendes Tröpfeln nach der Antwort hält den Platz nicht. */
