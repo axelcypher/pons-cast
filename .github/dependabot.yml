@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      alle:
+        patterns: ["*"]
+  - package-ecosystem: gradle
+    directory: "/"
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      alle:
+        patterns: ["*"]

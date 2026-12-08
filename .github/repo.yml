@@ -1,0 +1,5 @@
+# Gruppe und Thema dieses Repos; bootstrap.sh und der Drift-Wächter lesen die Topics, diese Datei dokumentiert sie.
+gruppe: android
+topics:
+  - typ-android
+  - thema-TODO   # thema-homelab, thema-webapp, thema-homeassistant, thema-veil, thema-wow, …
