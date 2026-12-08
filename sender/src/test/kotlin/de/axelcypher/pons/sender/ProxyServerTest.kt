@@ -306,13 +306,18 @@ class ProxyServerTest {
     @Test
     fun `nach close ist der Proxy nicht mehr erreichbar`() {
         val p = start("$base/video.mp4")
+        assertEquals(200, get(p.entryUrl).first)
         p.close()
-        val refused = try {
-            Socket(loopback, p.port).use { false }
+        // Den frei gewordenen Port kann sofort ein anderer Prozess belegen (parallel laufende Tests
+        // anderer Module), „Verbindung abgelehnt“ ist also nicht sicher. Sicher ist: Unter der
+        // Adresse liefert niemand mehr das Video aus.
+        val served = try {
+            val (status, _, body) = get(p.entryUrl)
+            status == 200 && body.contentEquals(video)
         } catch (_: IOException) {
-            true
+            false
         }
-        assertTrue(refused)
+        assertFalse(served)
     }
 
     @Test
