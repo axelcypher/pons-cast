@@ -9,6 +9,7 @@ mit Auto-Update. Schritte nach [docs/steps/README.md](steps/README.md).
 | 02 | [Empfänger-App (TV)](steps/02-receiver.md) | 01 | bestanden (8.6, Versuch 1) |
 | 03 | [Sender-App (Tablet, Handy)](steps/03-sender.md) | 01 | fertig (Review 8.0) |
 | 04 | [Erstes Release 0.1.0 und Installation](steps/04-release-und-installation.md) | 02, 03 | offen |
+| 05 | [Gemeinsame Lesezeichen: Protokoll und Sender](steps/05-lesezeichen-protokoll-und-sender.md) | 03 | in Arbeit |
 
 02 und 03 laufen parallel. Jeder ändert nur sein eigenes Modul (plus eigene Einträge in
 `gradle/libs.versions.toml` und eigene Doku-Datei). Braucht einer eine Änderung an `protocol`

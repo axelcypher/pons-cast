@@ -77,6 +77,7 @@ Klartext der Befehle (Feld `type`):
 | `seek` | `positionMs` |
 | `seek_by` | `deltaMs` (negativ = zurück) |
 | `forget` | – (der Empfänger vergisst den Sender) |
+| `bookmarks` | – (Antwort: die gemeinsame Lesezeichen-Liste, siehe unten) |
 
 `youtube` öffnet das Video in der YouTube-App des Fernsehers statt im eigenen Player: YouTube
 liefert keine abspielbare Adresse, und die App kennt Anmeldung und Abo der Nutzerin. Der Sender
@@ -89,6 +90,34 @@ Spulen und Status gelten nur für den eigenen Player. Der Empfänger stoppt den 
 Antworten: `{"type":"status","state":"PLAYING","positionMs":…,"durationMs":…,"title":…,"message":…}`,
 `{"type":"done"}` oder `{"type":"failed","code":"…","message":"…"}`. Zustände: `IDLE`, `LOADING`,
 `PLAYING`, `PAUSED`, `ENDED`, `ERROR`. Unbekannte Felder werden ignoriert (neuere Gegenstellen).
+Ein Empfänger, der einen Befehl nicht kennt, antwortet `failed` mit `UNSUPPORTED`.
+
+### Lesezeichen
+
+Der Fernseher hält eine gemeinsame Lesezeichen-Liste; alle gekoppelten Sender zeigen sie auf ihrer
+Startseite. Gepflegt wird sie nur am Fernseher (Webseite mit eigenem Zugangscode, Schritt 06), es
+gibt keine Schreibbefehle im Protokoll. Antwort auf `bookmarks`:
+
+```json
+{"type":"bookmarks","revision":3,"items":[{"id":"<Kennung>","title":"Mediathek","url":"https://example.org/"}]}
+```
+
+- `id`: vergibt der Fernseher (Base64url, 16 bis 64 Zeichen), bleibt beim Umbenennen und
+  Verschieben gleich. `revision` zählt jede Änderung hoch, beginnt bei einer Neuinstallation aber
+  wieder bei 0; Sender vergleichen deshalb die Einträge.
+- Grenzen: höchstens 60 Einträge, Adresse höchstens 2048 Zeichen (Prüfung wie `url` bei `play`,
+  dazu keine Zugangsdaten `user@`), Titel 1 bis 100 Zeichen ohne Steuerzeichen, keine doppelten
+  Kennungen oder Adressen, die ganze Antwort als JSON höchstens 40 KiB. Verschlüsselt und in
+  Base64 bleibt sie so unter der Körpergrenze von 64 KiB.
+- `Bookmarks` hat die Änderungen als reine Funktionen für den Fernseher: `add(title, url, newId)`
+  (leerer Titel → Host der Adresse, Titel werden bereinigt und gekürzt), `rename(id, title)`,
+  `remove(id)`, `move(id, delta)` (bleibt am Rand stehen, ohne Wirkung kommt dieselbe Liste
+  zurück). Jede liefert eine neue Liste mit `revision + 1` oder wirft `BAD_REQUEST` (ungültig,
+  doppelt, „Lesezeichen-Liste ist voll“) bzw. `NOT_FOUND` (unbekannte Kennung).
+  `Bookmarks.requireValid(list)` prüft eine geladene Liste ganz.
+- Sender zeigen nur `usableItems()`: Ungültige oder doppelte Einträge (etwa von einem neueren
+  Fernseher mit anderen Grenzen) fallen einzeln weg. Antwortet ein älterer Fernseher `UNSUPPORTED`,
+  zeigt der Sender nur seine eigenen Lesezeichen.
 
 ## Prüfungen (`Validation`)
 

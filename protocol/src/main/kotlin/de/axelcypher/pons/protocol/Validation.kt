@@ -26,9 +26,12 @@ public object Validation {
     private val DOTTED_QUAD = Regex("""^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$""")
     private const val SELF = "url zeigt auf den Empfänger selbst"
 
-    /** Kennungen von Sender, Empfänger und Kopplung: Base64url, 16 bis 64 Zeichen. */
+    /** Kennungen von Sender, Empfänger, Kopplung und Lesezeichen: Base64url, 16 bis 64 Zeichen. */
+    public fun isId(value: String): Boolean = ID.matches(value)
+
+    /** Wie [isId], wirft sonst [ProtocolException] mit [ErrorCode.BAD_REQUEST]. */
     public fun requireId(field: String, value: String) {
-        if (!ID.matches(value)) bad("$field ist keine gültige Kennung")
+        if (!isId(value)) bad("$field ist keine gültige Kennung")
     }
 
     /** Anzeigenamen von Geräten: 1 bis 64 Zeichen, keine Steuerzeichen. */
@@ -48,7 +51,7 @@ public object Validation {
             }
             is Seek -> if (command.positionMs !in 0..MAX_POSITION_MS) bad("positionMs außerhalb des Bereichs")
             is SeekBy -> if (command.deltaMs !in -MAX_SEEK_DELTA_MS..MAX_SEEK_DELTA_MS) bad("deltaMs außerhalb des Bereichs")
-            Pause, Resume, Stop, GetStatus, Forget -> Unit
+            Pause, Resume, Stop, GetStatus, Forget, GetBookmarks -> Unit
         }
     }
 
