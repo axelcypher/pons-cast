@@ -6,7 +6,7 @@ mit Auto-Update. Schritte nach [docs/steps/README.md](steps/README.md).
 | Nr. | Schritt | Abhängig von | Status |
 | --- | --- | --- | --- |
 | 01 | [Grundgerüst, Protokoll, Update, CI](steps/01-grundgeruest.md) | – | bestanden (8.95, Versuch 3) |
-| 02 | [Empfänger-App (TV)](steps/02-receiver.md) | 01 | offen |
+| 02 | [Empfänger-App (TV)](steps/02-receiver.md) | 01 | bestanden (8.6, Versuch 1) |
 | 03 | [Sender-App (Tablet, Handy)](steps/03-sender.md) | 01 | offen |
 | 04 | [Erstes Release 0.1.0 und Installation](steps/04-release-und-installation.md) | 02, 03 | offen |
 
@@ -16,5 +16,9 @@ oder `update`, kommt sie zuerst als eigener kleiner PR nach `dev`.
 
 ## Offene Punkte
 
-- Android-Seite von `update` ohne Tests (Review 01, R1-N3), mit Schritt 02 nachziehen.
+- Android-Teile ohne Tests: Android-Seite von `update` (Review 01, R1-N3) sowie im Empfänger
+  Sitzungslogik von `ExoPlaybackController`, `LooperMainThread` und `ReceiverRuntime.runUpdate`
+  (Review 02, R1-N5). Nach 04 nachziehen (dünne Abstraktion oder Robolectric).
+- Empfänger: „Name ändern“ leert den Schutz vor Wiederholung (Review 02, R1-N1); braucht einen
+  veränderlichen Namen in `ReceiverEngine`, eigener PR für `protocol`.
 - Proxy-Modus für HLS/DASH (Playlists umschreiben) ist nicht Teil von 03, nur progressive Dateien.
