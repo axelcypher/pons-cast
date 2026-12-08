@@ -71,6 +71,6 @@ Stolpersteine:
 
 ## Danach
 
-- Ab Android 12 aktualisieren sich die Apps ohne Rückfrage, darunter bestätigt man jedes Update
+- Ab Android 12 aktualisieren sich die Apps ohne Rückfrage (Bedingungen in [update.md](update.md)), darunter bestätigt man jedes Update
   einmal im Systemdialog.
 - Das Debugging kann nach der Installation wieder aus; für Updates wird es nicht gebraucht.

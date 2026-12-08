@@ -36,9 +36,10 @@ Bibliotheken ohne `armeabi-v7a`-Variante; Layout für 960×540 dp mit Überscan-
    `PairedSenderStore`. Die Sitzungsschlüssel der Sender liegen verschlüsselt mit einem
    AES-GCM-Schlüssel aus dem Android Keystore in `noBackupFilesDir`.
 5. **Player:** Media3 ExoPlayer (aktuelle stabile Version nachschlagen, dazu HLS und DASH).
-   `DefaultHttpDataSource.Factory` mit User-Agent aus `user-agent` und den übrigen erlaubten
-   Headern als Default-Request-Properties, Redirects zwischen http und https erlaubt, `mimeType`
-   aus dem Befehl als Hinweis. Vollbild-Activity, Bildschirm bleibt an.
+   HTTP über Media3-OkHttp-Datenquelle mit User-Agent aus `user-agent` und den übrigen erlaubten
+   Headern, Redirects zwischen http und https erlaubt, `mimeType` aus dem Befehl als Hinweis.
+   Ein eigener OkHttp-`Dns` lehnt aufgelöste Loopback- und Any-Adressen ab (gilt auch nach
+   Weiterleitungen und für DNS-Namen, die `Validation` nicht sieht, [protocol.md](../protocol.md)). Vollbild-Activity, Bildschirm bleibt an.
    Fernbedienung: OK bzw. Play/Pause schaltet um, links/rechts ±10 s, Zurück stoppt und schließt.
    Activity-Start aus dem Dienst braucht ab Android 10 `SYSTEM_ALERT_WINDOW` (per ADB gesetzt,
    [install.md](../install.md)); ohne die Freigabe einen klaren Hinweis auf dem Startbildschirm.
@@ -53,7 +54,8 @@ Bibliotheken ohne `armeabi-v7a`-Variante; Layout für 960×540 dp mit Überscan-
    anfragen (eingehende Verbindungen im Heimnetz).
 9. **Update:** beim Start und alle 6 Stunden `Updater(context, App.RECEIVER).check()`, nur
    installieren, wenn nichts abgespielt wird; Hinweis auf dem Startbildschirm, wenn die Freigabe
-   „Unbekannte Apps installieren“ fehlt.
+   „Unbekannte Apps installieren“ fehlt. Das Update beendet den Prozess: ein Receiver für
+   `ACTION_MY_PACKAGE_REPLACED` startet den Dienst (und damit Server und NSD) wieder.
 10. **Doku:** neue `docs/receiver.md` (Dienst, Port, NSD, Speicher, Player, Berechtigungen),
     `docs/architecture.md` und `docs/install.md` nachziehen.
 

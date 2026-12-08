@@ -21,6 +21,14 @@ public data class Play(
     val startMs: Long = 0,
 ) : Command
 
+/**
+ * Öffnet das YouTube-Video [videoId] in der YouTube-App des Empfängers, ab [startMs]. YouTube lässt
+ * sich nicht per Adresse abspielen; die eigene App kennt Anmeldung und Werbefreiheit der Nutzerin.
+ */
+@Serializable
+@SerialName("youtube")
+public data class OpenYouTube(val videoId: String, val startMs: Long = 0) : Command
+
 @Serializable
 @SerialName("pause")
 public data object Pause : Command

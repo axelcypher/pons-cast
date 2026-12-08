@@ -61,18 +61,28 @@ Eine PIN koppelt genau einen Sender. Ein Sender kann mehrere Empfänger koppeln 
 - Der Empfänger entschlüsselt zuerst und prüft dann die Zeit (höchstens 2 Minuten Abweichung,
   sonst `CLOCK_SKEW`) und den IV gegen die Replay-Sperre (sonst `REPLAYED`). Hält die Sperre schon
   4096 noch gültige IVs, lehnt er weitere Befehle mit `TOO_MANY_ATTEMPTS` ab, statt alte zu verdrängen.
-- Antwort ist immer ein verschlüsselter `Envelope` mit einem `Reply`, auch bei ungültigen Befehlen
-  (`failed`).
+- Hat der Empfänger den Befehl entschlüsselt und angenommen, ist die Antwort ein verschlüsselter
+  `Envelope` mit einem `Reply`, auch bei ungültigen Befehlen (`failed`). Fehler davor
+  (`UNAUTHORIZED`, `BAD_REQUEST`, `CLOCK_SKEW`, `REPLAYED`, `TOO_MANY_ATTEMPTS`) kommen als
+  Klartext-`ErrorBody`; sie sind nur Hinweise, ein aktiver Angreifer kann sie vortäuschen.
+  `SenderClient` wirft sie als `ProtocolException`, Netzfehler des `Transport` unverändert.
 
 Klartext der Befehle (Feld `type`):
 
 | Befehl | Felder |
 | --- | --- |
 | `play` | `url`, `headers` (Map), `mimeType`?, `title`?, `startMs` |
+| `youtube` | `videoId` (11 Zeichen), `startMs` |
 | `pause`, `resume`, `stop`, `status` | – |
 | `seek` | `positionMs` |
 | `seek_by` | `deltaMs` (negativ = zurück) |
 | `forget` | – (der Empfänger vergisst den Sender) |
+
+`youtube` öffnet das Video in der YouTube-App des Fernsehers statt im eigenen Player: YouTube
+liefert keine abspielbare Adresse, und die App kennt Anmeldung und Abo der Nutzerin. Der Sender
+erkennt YouTube-Links mit `YouTubeLinks.videoId(url)` (watch, youtu.be, shorts, embed, live). Pause,
+Spulen und Status gelten nur für den eigenen Player. Der Empfänger stoppt den eigenen Player,
+öffnet die App und antwortet `done`, fehlt die App, `failed` mit `UNSUPPORTED`.
 
 Antworten: `{"type":"status","state":"PLAYING","positionMs":…,"durationMs":…,"title":…,"message":…}`,
 `{"type":"done"}` oder `{"type":"failed","code":"…","message":"…"}`. Zustände: `IDLE`, `LOADING`,
@@ -84,7 +94,11 @@ Antworten: `{"type":"status","state":"PLAYING","positionMs":…,"durationMs":…
   nicht der Fernseher selbst (`localhost`, `127.0.0.0/8`, `0.0.0.0/8`, `::1`, `::`, auch als
   IPv4-gemappte IPv6-Adresse oder mit Punkt am Ende). Endet der Host auf eine Zahl, muss er eine
   IPv4-Adresse in normaler Schreibweise sein (`127.1`, `2130706433`, `0x7f.0.0.1` werden
-  abgelehnt). Adressen im Heimnetz sind erlaubt (Proxy-Modus).
+  abgelehnt). Im Host sind nur Buchstaben, Ziffern, `-`, `_` und `.` erlaubt (keine
+  Prozentkodierung). Adressen im Heimnetz sind erlaubt (Proxy-Modus).
+  Das ist Schutz in der Tiefe: DNS-Namen, die auf Loopback zeigen, Weiterleitungen und die eigene
+  LAN-Adresse des Fernsehers sieht diese Prüfung nicht. Der Player prüft deshalb die aufgelöste
+  Adresse beim Verbindungsaufbau ([Schritt 02](steps/02-receiver.md)).
 - `headers`: nur `Referer`, `Origin`, `Cookie`, `User-Agent`, `Accept`, `Accept-Language`, ohne
   Zeilenumbrüche, je Wert höchstens 8192 Zeichen, zusammen höchstens 16384, keine Doppelten.
 - `mimeType` als Medientyp, `title` höchstens 300 Zeichen ohne Steuerzeichen, Positionen 0 bis 30

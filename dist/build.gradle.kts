@@ -5,11 +5,18 @@
 
 val ponsVersionName = rootProject.extra["ponsVersionName"] as String
 val ponsVersionCode = rootProject.extra["ponsVersionCode"] as Int
+val ponsSigned = rootProject.extra["ponsSigning"] != null
 
 fun collect(taskName: String, buildType: String, kind: String, extension: String) {
     val prefix = if (kind == "apk") "assemble" else "bundle"
     val variant = buildType.replaceFirstChar(Char::uppercaseChar)
     val version = "$ponsVersionName-$ponsVersionCode"
+    // Lokal berechnet, damit die rename-Lambda keine Skript-Referenz hält (Configuration Cache).
+    val suffix = when {
+        buildType != "release" -> "-$buildType"
+        !ponsSigned -> "-unsigned"
+        else -> ""
+    }
     tasks.register<Sync>(taskName) {
         group = "build"
         description = "Baut beide Apps ($buildType, $kind) und legt sie unter build/outputs/$kind/$buildType ab."
@@ -18,14 +25,7 @@ fun collect(taskName: String, buildType: String, kind: String, extension: String
             dependsOn(":$app:$prefix$variant")
             from(project(":$app").layout.buildDirectory.dir("outputs/$kind/$buildType")) {
                 include("*.$extension")
-                rename { original ->
-                    val suffix = when {
-                        buildType != "release" -> "-$buildType"
-                        "unsigned" in original -> "-unsigned"
-                        else -> ""
-                    }
-                    "pons-cast-$app-$version$suffix.$extension"
-                }
+                rename { _ -> "pons-cast-$app-$version$suffix.$extension" }
             }
         }
     }

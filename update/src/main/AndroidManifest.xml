@@ -5,6 +5,8 @@
     <!-- Selbst-Update über PackageInstaller; die Freigabe „Unbekannte Apps installieren“ gibt es
          einmal je Gerät (per ADB bei der Erstinstallation, siehe docs/install.md). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Ab Android 12 Voraussetzung dafür, dass setRequireUserAction(NOT_REQUIRED) wirkt. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application>
         <receiver

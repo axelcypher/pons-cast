@@ -46,6 +46,8 @@ class ValidationTest {
         bad(Play(url = "http://[::]/"))
         bad(Play(url = "http://0.1.2.3/"))
         bad(Play(url = "http://127.0.0.1./"))
+        bad(Play(url = "http://127.0.0.%31/"))
+        bad(Play(url = "http://%6c%6f%63%61%6c%68%6f%73%74:47610/"))
     }
 
     @Test
@@ -72,6 +74,9 @@ class ValidationTest {
         bad(Play(url = "https://e.org/", headers = mapOf("Host" to "evil")))
         bad(Play(url = "https://e.org/", headers = mapOf("Cookie" to "a=1\r\nX-Evil: 1")))
         bad(Play(url = "https://e.org/", headers = mapOf("Cookie" to "a", "cookie" to "b")))
+        bad(Play(url = "https://e.org/", headers = mapOf("Cookie" to "a=\u0001")))
+        bad(Play(url = "https://e.org/", headers = mapOf("User-Agent" to "x\u007f")))
+        ok(Play(url = "https://e.org/", headers = mapOf("Accept" to "text/html,\t*/*")))
         bad(Play(url = "https://e.org/", headers = mapOf("Cookie" to "x".repeat(Validation.MAX_HEADER_VALUE + 1))))
     }
 

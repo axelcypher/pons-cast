@@ -28,7 +28,9 @@ public class PendingPairing internal constructor(
 
 /**
  * Protokoll-Logik des Senders; [transport] spricht einen bestimmten Empfänger an. Blockiert, also
- * nicht im Main-Thread aufrufen. Fehler kommen als [ProtocolException].
+ * nicht im Main-Thread aufrufen. Protokollfehler kommen als [ProtocolException], Netzfehler des
+ * [transport] (z. B. `IOException`) unverändert; der Aufrufer fängt beide. Fehler, die der Empfänger
+ * im Klartext meldet (alles außer `Reply.Failed`), sind nur Hinweise und lassen sich fälschen.
  */
 public class SenderClient(
     private val identity: SenderIdentity,

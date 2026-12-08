@@ -50,9 +50,14 @@ Feld `digest` der GitHub-API (`sha256:<hex>`), falls vorhanden.
   `StateFlow<InstallState>`: `Idle`, `Installing`, `NeedsConfirmation(intent)`, `Installed`,
   `Failed(message)`. Bei `NeedsConfirmation` startet die App den Intent (Systemdialog).
 - **Ab Android 12 (API 31)** fragt die App mit `setRequireUserAction(NOT_REQUIRED)` nach einer
-  stillen Installation. Android erlaubt das, wenn die App sich selbst aktualisiert, die Freigabe
-  „Unbekannte Apps installieren“ hat und ein aktuelles `targetSdk` nutzt. Sonst erscheint der
-  Systemdialog.
+  stillen Installation. Android erlaubt das nur, wenn alles zutrifft: Die App deklariert
+  `UPDATE_PACKAGES_WITHOUT_USER_ACTION` (im Manifest von `update`), sie aktualisiert sich selbst
+  (oder ist Installer of Record), sie hat die Freigabe „Unbekannte Apps installieren“, und ihr
+  `targetSdk` ist aktuell. Sonst erscheint der Systemdialog (`NeedsConfirmation`); die App muss ihn
+  aus dem Vordergrund starten, ein Hintergrunddienst kann das nicht.
+- **Neustart nach dem Update:** Ein Selbst-Update beendet den Prozess. `Installed` kommt dann meist
+  nicht mehr an. Wer im Hintergrund laufen muss (der Empfänger-Dienst), startet sich über einen
+  Receiver für `ACTION_MY_PACKAGE_REPLACED` neu.
 - **Unter Android 12** bestätigt der Nutzer jedes Update einmal im Systemdialog (am TV mit der
   Fernbedienung).
 - **Freigabe „Unbekannte Apps installieren“:** `ApkInstaller.canInstall` prüft sie,

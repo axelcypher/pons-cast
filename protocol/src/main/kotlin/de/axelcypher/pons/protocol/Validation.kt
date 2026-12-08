@@ -41,6 +41,10 @@ public object Validation {
     public fun requireValid(command: Command) {
         when (command) {
             is Play -> requirePlay(command)
+            is OpenYouTube -> {
+                if (!YouTubeLinks.isVideoId(command.videoId)) bad("videoId ist keine YouTube-Kennung")
+                if (command.startMs !in 0..MAX_POSITION_MS) bad("startMs außerhalb des Bereichs")
+            }
             is Seek -> if (command.positionMs !in 0..MAX_POSITION_MS) bad("positionMs außerhalb des Bereichs")
             is SeekBy -> if (command.deltaMs !in -MAX_SEEK_DELTA_MS..MAX_SEEK_DELTA_MS) bad("deltaMs außerhalb des Bereichs")
             Pause, Resume, Stop, GetStatus, Forget -> Unit
@@ -76,6 +80,11 @@ public object Validation {
         if (scheme != "http" && scheme != "https") bad("url muss mit http:// oder https:// beginnen")
         val host = hostOf(uri)?.lowercase()?.trimEnd('.')
         if (host.isNullOrEmpty()) bad("url hat keinen Host")
+        // Prozentkodierung und Sonderzeichen im Host würden Parser unterschiedlich auslegen
+        // (%31 → 1, %6c… → localhost); erlaubt sind nur Buchstaben, Ziffern, '-', '_', '.'.
+        if (!host.startsWith("[") && !host.all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }) {
+            bad("url hat unzulässige Zeichen im Host")
+        }
         if (host == "localhost" || host.endsWith(".localhost")) bad(SELF)
         if (host.startsWith("[")) {
             requirePublicIpv6(host)
@@ -129,7 +138,7 @@ public object Validation {
             if (lower !in ALLOWED_HEADERS) bad("Header $name ist nicht erlaubt")
             if (!names.add(lower)) bad("Header $name kommt doppelt vor")
             if (value.length > MAX_HEADER_VALUE) bad("Header $name zu lang")
-            if (value.any { it == '\r' || it == '\n' || it == '\u0000' }) bad("Header $name enthält Zeilenumbrüche")
+            if (value.any { it.isISOControl() && it != '\t' }) bad("Header $name enthält Steuerzeichen")
             total += name.length + value.length
         }
         if (total > MAX_HEADERS_TOTAL) bad("Header zusammen zu lang")
