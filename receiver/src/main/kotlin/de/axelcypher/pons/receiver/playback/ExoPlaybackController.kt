@@ -18,7 +18,6 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import de.axelcypher.pons.protocol.Done
 import de.axelcypher.pons.protocol.ErrorCode
 import de.axelcypher.pons.protocol.Failed
 import de.axelcypher.pons.protocol.Play
@@ -86,20 +85,14 @@ class ExoPlaybackController(
     override fun openYouTube(videoId: String, startMs: Long): Reply {
         if (!mayShowPlayer()) return Failed(ErrorCode.UNSUPPORTED, NEED_OVERLAY)
         stop()
-        // videoId ist geprüft (11 Zeichen aus A-Z, a-z, 0-9, - und _), kann die Adresse also nicht verbiegen.
-        val start = if (startMs >= 1_000) "&t=${startMs / 1_000}s" else ""
-        val uri = "https://www.youtube.com/watch?v=$videoId$start".toUri()
-        for (pkg in listOf(YOUTUBE_TV, null)) {
-            val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (pkg != null) intent.setPackage(pkg)
+        return YouTubeOpener.open(videoId, startMs) { pkg, url ->
             try {
-                context.startActivity(intent)
-                return Done
+                context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
             } catch (_: ActivityNotFoundException) {
-                // nächste Möglichkeit
+                false
             }
         }
-        return Failed(ErrorCode.UNSUPPORTED, "Auf dem Fernseher ist keine YouTube-App installiert")
     }
 
     override fun pause() {
@@ -194,7 +187,6 @@ class ExoPlaybackController(
     companion object {
         const val NEED_OVERLAY: String =
             "Der Fernseher darf den Player noch nicht selbst öffnen. Bitte Pons Cast am Fernseher öffnen und es noch einmal versuchen."
-        private const val YOUTUBE_TV = "com.google.android.youtube.tv"
         private val DEFAULT_USER_AGENT = "PonsCast/${BuildConfig.VERSION_NAME} (Linux; Android ${Build.VERSION.RELEASE})"
     }
 }

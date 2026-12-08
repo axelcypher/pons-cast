@@ -70,20 +70,22 @@ Port. Scheitert die Anmeldung, neuer Versuch nach 30 s. Neuer Name → neue Anme
   `PlayerActivity` zeigt die aktuelle Sitzung, schließt sie sich (Zurück, Home), endet die
   Wiedergabe. Ende und Fehler bleiben für `status` sichtbar, bis der nächste Befehl kommt.
 - **HTTP über OkHttp** (Media3-OkHttp-Datenquelle). Weiterleitungen auch zwischen http und https.
-  - `SafeDns` verwirft aufgelöste Adressen des Fernsehers selbst (Loopback, Any, Adressen der
-    eigenen Schnittstellen); bleibt nichts übrig, gilt der Host als unbekannt.
+  - `SafeDns` verwirft aufgelöste Adressen des Fernsehers selbst (Loopback, Any, Link-Local,
+    Adressen der eigenen Schnittstellen); bleibt nichts übrig, gilt der Host als unbekannt.
   - `GuardInterceptor` (Netzwerk-Interceptor, sieht jede Anfrage einzeln, auch nach Weiterleitungen
-    und für HLS-Segmente) bricht ab, wenn die Verbindung trotzdem beim Fernseher gelandet ist
-    (IP-Adressen ohne DNS), und setzt das Cookie nur für den Host der Video-Adresse und seine
+    und für HLS-Segmente) prüft die tatsächliche Zieladresse der Verbindung, bevor Header gesendet
+    werden, und bricht ab, wenn sie beim Fernseher gelandet ist (IP-Adressen fragt OkHttp nicht
+    beim `Dns` an). Er setzt das Cookie nur für den Host der Video-Adresse und seine
     Subdomains. Referer, Origin, Accept, Accept-Language gehen an jede Anfrage, der User-Agent aus
     `play` (sonst `PonsCast/<Version>`).
 - `mimeType` ist ein Hinweis: HLS- und DASH-Typen werden an Media3 durchgereicht, sonst entscheidet
   Media3 nach der Endung (`.m3u8`, `.mpd`), alles andere ist progressiv (MP4, WebM …).
 - Fehler: `status` liefert `ERROR` mit kurzer Meldung; bei HTTP-Fehlern steht der Code vorn
   („HTTP 403: …“), damit der Sender den Proxy-Modus anbieten kann.
-- `youtube`: eigenen Player stoppen, `https://www.youtube.com/watch?v=<id>&t=<s>s` öffnen,
-  bevorzugt mit `com.google.android.youtube.tv`, sonst ohne Paket (z. B. Browser); gibt es keine
-  passende App, `failed` mit `UNSUPPORTED`.
+- `youtube` (`YouTubeOpener`): eigenen Player stoppen, `https://www.youtube.com/watch?v=<id>&t=<s>s`
+  öffnen, nur mit `com.google.android.youtube.tv`, dann `com.google.android.youtube`, nie im Browser;
+  gibt es keine der Apps, `failed` mit `UNSUPPORTED`. `<queries>` im Manifest für die
+  Paketsichtbarkeit ab Android 11. Braucht wie der Player die Overlay-Freigabe.
 - Antworten: `play` liefert den Zustand (meist `LOADING`); `pause`, `resume`, `seek`, `seek_by`,
   `stop` liefern den neuen Zustand, ohne geladenes Video ändern sie nichts und liefern `IDLE`.
   Sprungziele bleiben zwischen 0 und der Dauer. Hängt der Main-Thread länger als 5 s: `failed`

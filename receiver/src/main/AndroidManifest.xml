@@ -29,6 +29,12 @@
     <!-- Dauerbenachrichtigung des Dienstes ab Android 13 (am TV unsichtbar, wird nicht angefragt). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Paketsichtbarkeit ab Android 11 für die YouTube-Apps, an die `youtube` übergibt. -->
+    <queries>
+        <package android:name="com.google.android.youtube.tv" />
+        <package android:name="com.google.android.youtube" />
+    </queries>
+
     <application
         android:name=".ReceiverApp"
         android:allowBackup="false"

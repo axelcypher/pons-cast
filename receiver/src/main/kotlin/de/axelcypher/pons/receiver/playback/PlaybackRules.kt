@@ -3,7 +3,11 @@ package de.axelcypher.pons.receiver.playback
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import de.axelcypher.pons.protocol.Done
+import de.axelcypher.pons.protocol.ErrorCode
+import de.axelcypher.pons.protocol.Failed
 import de.axelcypher.pons.protocol.PlaybackState
+import de.axelcypher.pons.protocol.Reply
 import java.net.InetAddress
 
 /** Die Header aus `play`, aufgeteilt für die Datenquelle (Namen schon von `Validation` geprüft). */
@@ -129,11 +133,31 @@ object ReceiverPolicy {
 }
 
 /**
- * Adressen, die der Player nie ansprechen darf: der Fernseher selbst (Loopback, Any und jede
- * Adresse einer eigenen Netzwerkschnittstelle). `Validation` sieht nur die Adresse im Befehl, nicht
+ * Adressen, die der Player nie ansprechen darf: der Fernseher selbst (Loopback, Any, Link-Local und
+ * jede Adresse einer eigenen Netzwerkschnittstelle). `Validation` sieht nur die Adresse im Befehl, nicht
  * DNS-Namen, Weiterleitungen oder die eigene LAN-Adresse; das prüft der Player beim Verbinden.
  */
 class AddressPolicy(private val isLocalInterface: (InetAddress) -> Boolean) {
     fun isSelf(address: InetAddress): Boolean =
-        address.isLoopbackAddress || address.isAnyLocalAddress || isLocalInterface(address)
+        address.isLoopbackAddress || address.isAnyLocalAddress || address.isLinkLocalAddress || isLocalInterface(address)
+}
+
+/**
+ * Öffnet YouTube-Videos in der YouTube-App des Fernsehers: erst die TV-App, dann die normale App,
+ * nie einen Browser als Ersatz (docs/protocol.md). [start] startet die Activity und meldet, ob es
+ * das Paket gab.
+ */
+object YouTubeOpener {
+    val PACKAGES: List<String> = listOf("com.google.android.youtube.tv", "com.google.android.youtube")
+
+    /** `videoId` ist von `Validation` geprüft (11 Zeichen aus A-Z, a-z, 0-9, - und _). */
+    fun url(videoId: String, startMs: Long): String {
+        val start = if (startMs >= 1_000) "&t=${startMs / 1_000}s" else ""
+        return "https://www.youtube.com/watch?v=$videoId$start"
+    }
+
+    fun open(videoId: String, startMs: Long, start: (packageName: String, url: String) -> Boolean): Reply {
+        val url = url(videoId, startMs)
+        return if (PACKAGES.any { start(it, url) }) Done else Failed(ErrorCode.UNSUPPORTED, "Auf dem Fernseher ist keine YouTube-App installiert")
+    }
 }

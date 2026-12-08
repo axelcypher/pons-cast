@@ -114,6 +114,8 @@ class PlaybackRulesTest {
         assertTrue(policy.isSelf(InetAddress.getByName("0.0.0.0")))
         assertTrue(policy.isSelf(InetAddress.getByName("::")))
         assertTrue(policy.isSelf(InetAddress.getByName("::ffff:127.0.0.1")))
+        assertTrue(policy.isSelf(InetAddress.getByName("169.254.10.20")))
+        assertTrue(policy.isSelf(InetAddress.getByName("fe80::1")))
         assertTrue(policy.isSelf(lan))
         assertFalse(policy.isSelf(InetAddress.getByName("192.0.2.11")))
         assertFalse(policy.isSelf(InetAddress.getByName("198.51.100.7")))
@@ -160,6 +162,79 @@ class PlaybackRulesTest {
             client.newCall(Request.Builder().url(url).header("Cookie", "eingeschleust=1").build()).execute().close()
         }
         assertEquals(listOf("session=1", "session=1", null), capture.requests.map { it.header("Cookie") })
+    }
+
+    @Test
+    fun `YouTube nur in den YouTube-Apps, nie im Browser`() {
+        val tried = mutableListOf<Pair<String, String>>()
+        val reply = YouTubeOpener.open("dQw4w9WgXcQ", 90_500) { pkg, url ->
+            tried += pkg to url
+            pkg == "com.google.android.youtube"
+        }
+        assertEquals(de.axelcypher.pons.protocol.Done, reply)
+        assertEquals(
+            listOf(
+                "com.google.android.youtube.tv" to "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s",
+                "com.google.android.youtube" to "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s",
+            ),
+            tried,
+        )
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", YouTubeOpener.url("dQw4w9WgXcQ", 500))
+        val none = YouTubeOpener.open("dQw4w9WgXcQ", 0) { _, _ -> false } as de.axelcypher.pons.protocol.Failed
+        assertEquals(de.axelcypher.pons.protocol.ErrorCode.UNSUPPORTED, none.code)
+    }
+
+    @Test
+    fun `Weiterleitung auf den Fernseher selbst bricht ab, bevor Header gesendet werden`() {
+        // Erster Server auf einer Nicht-Loopback-Adresse des Testrechners, die Richtlinie hält sie für fremd.
+        val external = java.net.NetworkInterface.getNetworkInterfaces().toList()
+            .flatMap { it.inetAddresses.toList() }
+            .firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress && !it.isLinkLocalAddress }
+        org.junit.Assume.assumeTrue("keine Nicht-Loopback-Adresse", external != null)
+        val target = java.net.ServerSocket(0, 5, InetAddress.getLoopbackAddress())
+        val redirect = java.net.ServerSocket(0, 5, external)
+        val targetGotBytes = java.util.concurrent.atomic.AtomicBoolean(false)
+        val threads = listOf(
+            Thread {
+                runCatching {
+                    target.accept().use { socket ->
+                        socket.soTimeout = 1_000
+                        if (socket.getInputStream().read() >= 0) targetGotBytes.set(true)
+                    }
+                }
+            },
+            Thread {
+                runCatching {
+                    redirect.accept().use { socket ->
+                        socket.soTimeout = 2_000
+                        val input = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                        do {
+                            val line = input.readLine().orEmpty()
+                        } while (line.isNotEmpty())
+                        socket.getOutputStream().write(
+                            "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:${target.localPort}/video\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                .toByteArray(Charsets.ISO_8859_1),
+                        )
+                    }
+                }
+            },
+        )
+        threads.forEach(Thread::start)
+        try {
+            val foreign = AddressPolicy { false }
+            val client = PlayerHttp.forVideo(PlayerHttp.baseClient(foreign), foreign, external!!.hostAddress, "session=1")
+            try {
+                client.newCall(Request.Builder().url("http://${external.hostAddress}:${redirect.localPort}/start").build()).execute().close()
+                fail("erwartet IOException")
+            } catch (e: IOException) {
+                assertTrue(e.message.orEmpty(), e.message.orEmpty().contains("selbst"))
+            }
+            threads.forEach { it.join(3_000) }
+            assertFalse("Ziel hat Bytes bekommen", targetGotBytes.get())
+        } finally {
+            target.close()
+            redirect.close()
+        }
     }
 
     @Test
