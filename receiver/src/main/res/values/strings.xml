@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pons Cast Empfänger</string>
+    <string name="placeholder">Grundgerüst, die Funktionen folgen.</string>
+    <string name="version_label">Version %1$s (build %2$d)</string>
+</resources>

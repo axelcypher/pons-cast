@@ -26,6 +26,8 @@ jobs:
     with:
       # Öffentlich: GitHub-hosted. Privat: RUNNER_PROFIL homelab = Docker-Runner, sonst Schalter CI_RUNNER (helen).
       runs-on: ${{ github.event.repository.private && (vars.RUNNER_PROFIL == 'homelab' && '["self-hosted","homelab"]' || vars.CI_RUNNER == 'helen' && '"helen-linux"' || '"ubuntu-latest"') || '"ubuntu-latest"' }}
-      module: app
-      # files-base64: GOOGLE_SERVICES_JSON_BASE64=app/google-services.json
+      # Zwei Apps (receiver, sender): Das Modul dist baut beide und benennt sie für den Updater (docs/releasing.md).
+      module: dist
+      # protocol ist reines Kotlin (JVM) und hat deshalb test statt testDebugUnitTest.
+      check-tasks: lint testDebugUnitTest :protocol:test
     secrets: inherit
