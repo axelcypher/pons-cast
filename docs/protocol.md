@@ -40,7 +40,9 @@ des Codes (`ErrorCode.httpStatus`): `BAD_REQUEST` 400, `UNAUTHORIZED` 401, `PAIR
    antwortet mit seinem eigenen Beweis (`…/proof/receiver`), den der Sender prüft.
 5. Falsche PIN: Die begonnene Kopplung verfällt (neu mit `pair/start`). Nach 5 Fehlversuchen
    schließt der Empfänger die Kopplung; dann braucht es eine neue PIN. Zwischen `start` und
-   `confirm` dürfen höchstens 2 Minuten liegen, höchstens 4 Kopplungen gleichzeitig.
+   `confirm` dürfen höchstens 2 Minuten liegen. Höchstens 4 Kopplungen gleichzeitig; ein neues
+   `start` desselben Senders ersetzt seine offene, ist die Liste voll, kommt `PAIRING_FAILED`.
+   `pair/start` prüft zuerst, ob die Kopplung offen ist, und rechnet erst dann.
 
 Eine PIN koppelt genau einen Sender. Ein Sender kann mehrere Empfänger koppeln und umgekehrt.
 
@@ -57,7 +59,8 @@ Eine PIN koppelt genau einen Sender. Ein Sender kann mehrere Empfänger koppeln 
   `request` bzw. `reply`; `requestNonce` ist bei Anfragen leer, bei Antworten der IV der Anfrage.
   So passt eine Antwort nur zu ihrer Anfrage, und eine Anfrage kann nicht als Antwort durchgehen.
 - Der Empfänger entschlüsselt zuerst und prüft dann die Zeit (höchstens 2 Minuten Abweichung,
-  sonst `CLOCK_SKEW`) und den IV gegen die Replay-Sperre (sonst `REPLAYED`).
+  sonst `CLOCK_SKEW`) und den IV gegen die Replay-Sperre (sonst `REPLAYED`). Hält die Sperre schon
+  4096 noch gültige IVs, lehnt er weitere Befehle mit `TOO_MANY_ATTEMPTS` ab, statt alte zu verdrängen.
 - Antwort ist immer ein verschlüsselter `Envelope` mit einem `Reply`, auch bei ungültigen Befehlen
   (`failed`).
 
@@ -78,7 +81,10 @@ Antworten: `{"type":"status","state":"PLAYING","positionMs":…,"durationMs":…
 ## Prüfungen (`Validation`)
 
 - `url`: nur `http`/`https` mit Host, höchstens 8192 Zeichen, keine Leer- oder Steuerzeichen,
-  nicht der Fernseher selbst (`localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`).
+  nicht der Fernseher selbst (`localhost`, `127.0.0.0/8`, `0.0.0.0/8`, `::1`, `::`, auch als
+  IPv4-gemappte IPv6-Adresse oder mit Punkt am Ende). Endet der Host auf eine Zahl, muss er eine
+  IPv4-Adresse in normaler Schreibweise sein (`127.1`, `2130706433`, `0x7f.0.0.1` werden
+  abgelehnt). Adressen im Heimnetz sind erlaubt (Proxy-Modus).
 - `headers`: nur `Referer`, `Origin`, `Cookie`, `User-Agent`, `Accept`, `Accept-Language`, ohne
   Zeilenumbrüche, je Wert höchstens 8192 Zeichen, zusammen höchstens 16384, keine Doppelten.
 - `mimeType` als Medientyp, `title` höchstens 300 Zeichen ohne Steuerzeichen, Positionen 0 bis 30
@@ -98,9 +104,20 @@ Antworten: `{"type":"status","state":"PLAYING","positionMs":…,"durationMs":…
 ## Sicherheit und Grenzen
 
 - Ein passiver Mithörer im WLAN erfährt weder Schlüssel noch Befehle (ECDH, AES-GCM).
-- Ein **aktiver** Angreifer im selben Netz, der sich während der Kopplung dazwischenschaltet, könnte
-  die sechsstellige PIN offline erraten. Hingenommen für ein Heimnetz: Die Kopplung ist nur auf
-  Knopfdruck und kurz offen, und ein falscher Empfänger fällt beim Abspielen sofort auf.
+- Ein **aktiver** Angreifer im selben Netz, der sich während der Kopplung als Empfänger ausgibt
+  (eigener NSD-Eintrag), bekommt den PIN-Beweis des Senders und kann die sechsstellige PIN offline
+  in Sekunden erraten. Danach kann er sich selbst mit dem echten Fernseher koppeln und alle Befehle
+  unbemerkt durchreichen, also auch Cookies mitlesen. Ein PAKE (z. B. CPace) würde das verhindern,
+  braucht aber eine weitere Kryptobibliothek. Hingenommen für das Heimnetz der Nutzerin: Der
+  Angreifer müsste schon im WLAN sein und genau während der seltenen Kopplung aktiv werden; die
+  Kopplung ist nur auf Knopfdruck und höchstens fünf Minuten offen, und der Fernseher listet alle
+  gekoppelten Geräte.
+- Wer im Heimnetz ist, kann Kopplungen stören (viele `pair/start`, höchstens vier offene je PIN)
+  und den Fernseher mit Anfragen belasten. Hingenommen: Es ist ein Ärgernis, kein Zugriff.
+- Der Schutz gegen Wiederholung lebt nur im Speicher. Startet der Empfänger neu, ließe sich ein
+  mitgeschnittener Befehl aus den letzten zwei Minuten noch einmal ausführen (etwa „Pause“).
+  Hingenommen, weil der Angreifer dafür im Netz mitschneiden und den Neustart abpassen müsste und
+  nur denselben Befehl erneut auslösen kann.
 - `/v1/info` ist ohne Anmeldung lesbar (Name, Version, ob Kopplung offen).
 - Das Video selbst lädt der Fernseher wie jeder Browser; im Proxy-Modus läuft es unverschlüsselt
   im Heimnetz.

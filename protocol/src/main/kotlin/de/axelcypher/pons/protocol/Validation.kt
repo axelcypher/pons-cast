@@ -1,7 +1,9 @@
 package de.axelcypher.pons.protocol
 
+import java.net.InetAddress
 import java.net.URI
 import java.net.URISyntaxException
+import java.net.UnknownHostException
 
 /** Prüfregeln für alles, was über das Netz kommt (docs/protocol.md, Abschnitt Prüfungen). */
 public object Validation {
@@ -19,7 +21,9 @@ public object Validation {
 
     private val ID = Regex("^[A-Za-z0-9_-]{16,64}$")
     private val MIME = Regex("^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,63}/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,63}$")
-    private val LOOPBACK_V4 = Regex("""^127(\.\d{1,3}){3}$""")
+    private val NUMERIC_LABEL = Regex("^(0x[0-9a-f]*|[0-9]+)$")
+    private val DOTTED_QUAD = Regex("""^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$""")
+    private const val SELF = "url zeigt auf den Empfänger selbst"
 
     /** Kennungen von Sender, Empfänger und Kopplung: Base64url, 16 bis 64 Zeichen. */
     public fun requireId(field: String, value: String) {
@@ -53,7 +57,13 @@ public object Validation {
         if (play.startMs !in 0..MAX_POSITION_MS) bad("startMs außerhalb des Bereichs")
     }
 
-    /** Nur http(s) mit Host; keine Adressen des Empfängers selbst (localhost, 127.0.0.0/8, ::1). */
+    /**
+     * Nur http(s) mit Host; keine Adressen des Empfängers selbst: `localhost`, 127.0.0.0/8,
+     * 0.0.0.0/8, `::1`, `::` und deren IPv4-gemappte Formen, auch mit Punkt am Ende. Ungewöhnliche
+     * IPv4-Schreibweisen (`127.1`, `2130706433`, `0x7f.0.0.1`, führende Nullen) werden abgelehnt,
+     * weil Netzwerkbibliotheken sie unterschiedlich auslegen. Adressen im Heimnetz sind erlaubt
+     * (Proxy-Modus des Senders).
+     */
     public fun requireUrl(url: String) {
         if (url.length > MAX_URL_LENGTH) bad("url zu lang")
         if (url.any { it.isISOControl() || it.isWhitespace() }) bad("url enthält Leer- oder Steuerzeichen")
@@ -64,14 +74,52 @@ public object Validation {
         }
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") bad("url muss mit http:// oder https:// beginnen")
-        val host = uri.host?.lowercase()?.removePrefix("[")?.removeSuffix("]")
+        val host = hostOf(uri)?.lowercase()?.trimEnd('.')
         if (host.isNullOrEmpty()) bad("url hat keinen Host")
-        if (host == "localhost" || host.endsWith(".localhost") || LOOPBACK_V4.matches(host) ||
-            host == "::1" || host == "0:0:0:0:0:0:0:1" || host == "0.0.0.0"
-        ) {
-            bad("url zeigt auf den Empfänger selbst")
+        if (host == "localhost" || host.endsWith(".localhost")) bad(SELF)
+        if (host.startsWith("[")) {
+            requirePublicIpv6(host)
+            return
+        }
+        // Endet der Name auf eine Zahl, ist es eine IPv4-Adresse (wie im WHATWG-URL-Standard).
+        if (NUMERIC_LABEL.matches(host.substringAfterLast('.'))) {
+            if (!DOTTED_QUAD.matches(host)) bad("url hat eine ungewöhnliche IP-Schreibweise")
+            if (isSelfV4(host.split('.').map(String::toInt).toIntArray())) bad(SELF)
         }
     }
+
+    /** Host aus der URL; `java.net.URI` liefert für Namen mit `_` oder Umlauten keinen, dann aus der Autorität. */
+    private fun hostOf(uri: URI): String? {
+        uri.host?.let { return it }
+        val authority = uri.rawAuthority?.substringAfterLast('@') ?: return null
+        return if (authority.startsWith("[")) authority.substringBefore(']') + "]" else authority.substringBefore(':')
+    }
+
+    private fun requirePublicIpv6(host: String) {
+        val literal = host.removePrefix("[").removeSuffix("]").substringBefore('%')
+        // Enthält ':' und ist damit ein Literal; InetAddress fragt dafür kein DNS.
+        if (!literal.contains(':')) bad("url ist ungültig")
+        val address = try {
+            InetAddress.getByName(literal)
+        } catch (_: UnknownHostException) {
+            bad("url ist ungültig")
+        }
+        val bytes = address.address
+        val self = when {
+            address.isLoopbackAddress || address.isAnyLocalAddress -> true
+            bytes.size == 4 -> isSelfV4(bytes.toUnsigned())
+            // ::a.b.c.d (IPv4-kompatibel) und ::ffff:a.b.c.d (IPv4-gemappt)
+            (0 until 10).all { bytes[it].toInt() == 0 } &&
+                ((bytes[10].toInt() == 0 && bytes[11].toInt() == 0) || (bytes[10].toInt() == -1 && bytes[11].toInt() == -1)) ->
+                isSelfV4(bytes.copyOfRange(12, 16).toUnsigned())
+            else -> false
+        }
+        if (self) bad(SELF)
+    }
+
+    private fun ByteArray.toUnsigned(): IntArray = IntArray(size) { this[it].toInt() and 0xff }
+
+    private fun isSelfV4(octets: IntArray): Boolean = octets[0] == 127 || octets[0] == 0
 
     private fun requireHeaders(headers: Map<String, String>) {
         val names = mutableSetOf<String>()

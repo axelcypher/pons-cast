@@ -82,7 +82,8 @@ internal object Crypto {
         val y = key.w.affineY ?: return false
         if (x.signum() < 0 || y.signum() < 0 || x >= P256_P || y >= P256_P) return false
         // y² = x³ + ax + b (mod p); P-256 hat Kofaktor 1, jeder Punkt auf der Kurve liegt in der Gruppe.
-        val left = y.modPow(BigInteger.TWO, P256_P)
+        // BigInteger.TWO gibt es auf Android erst ab API 33.
+        val left = y.multiply(y).mod(P256_P)
         val right = x.modPow(BigInteger.valueOf(3), P256_P).add(P256_A.multiply(x)).add(P256_B).mod(P256_P)
         return left == right
     }

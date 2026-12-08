@@ -38,6 +38,33 @@ class ValidationTest {
         bad(Play(url = "http://[::1]/"))
         bad(Play(url = "http://0.0.0.0/"))
         bad(Play(url = "http://foo.localhost/"))
+        bad(Play(url = "http://localhost./"))
+        bad(Play(url = "http://LOCALHOST/"))
+        bad(Play(url = "http://[::ffff:127.0.0.1]:47610/v1/info"))
+        bad(Play(url = "http://[::127.0.0.1]/"))
+        bad(Play(url = "http://[0::1]/"))
+        bad(Play(url = "http://[::]/"))
+        bad(Play(url = "http://0.1.2.3/"))
+        bad(Play(url = "http://127.0.0.1./"))
+    }
+
+    @Test
+    fun `ungewöhnliche IPv4-Schreibweisen werden abgelehnt`() {
+        bad(Play(url = "http://127.1/"))
+        bad(Play(url = "http://2130706433/"))
+        bad(Play(url = "http://0x7f.0.0.1/"))
+        bad(Play(url = "http://017.0.0.1/"))
+        bad(Play(url = "http://1.2.3.256/"))
+    }
+
+    @Test
+    fun `Heimnetz und ungewöhnliche Namen sind erlaubt`() {
+        ok(Play(url = "http://192.168.1.20:8080/p/token"))
+        ok(Play(url = "http://10.0.0.5/a.mp4"))
+        ok(Play(url = "https://cdn_01.example.org/video.m3u8"))
+        ok(Play(url = "https://münchen.example/a.mp4"))
+        ok(Play(url = "https://1e100.example/a.mp4"))
+        ok(Play(url = "https://user:pw@example.org:8443/a.mp4"))
     }
 
     @Test

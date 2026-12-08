@@ -16,6 +16,9 @@ Fernbedienung. Zielgruppe: ältere Nutzerin ohne Technikbezug, großes Tablet.
   Validation.kt, Protocol.kt
 - sender/ (Hülle: build.gradle.kts, AndroidManifest.xml, MainActivity.kt, Theme.kt)
 
+Zielgerät der Nutzerin (Stand 08.12.): Lenovo-Tablet mit Android 16 (API 36), 64-Bit-ARM, etwa
+800×1333 dp im Hochformat; dazu ein Handy. Oberfläche für Hoch- und Querformat.
+
 ## Umfang
 1. **Browser (WebView):** Adress- und Suchleiste (Suche über eine werbearme Suchmaschine, z. B.
    DuckDuckGo), Zurück/Vor/Neu laden, Startseite mit großen Kacheln für Lesezeichen (anlegen,

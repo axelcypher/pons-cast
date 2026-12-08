@@ -133,6 +133,40 @@ class ReceiverEngineTest {
     }
 
     @Test
+    fun `auch geprüfte Ausnahmen des Players werden zu Failed`() {
+        val setup = Setup(handler = { _, _ -> throw java.io.IOException("Quelle nicht erreichbar") })
+        val receiver = setup.pair()
+        assertEquals(Failed(ErrorCode.INTERNAL, "Quelle nicht erreichbar"), setup.sender.send(receiver, Stop))
+    }
+
+    @Test
+    fun `Speicherfehler werden zu 500 ohne Details`() {
+        val setup = Setup()
+        val receiver = setup.pair()
+        val broken = object : PairedSenderStore {
+            override fun find(id: String): PairedSender = error("Datei kaputt")
+            override fun save(sender: PairedSender) = Unit
+            override fun remove(id: String) = Unit
+        }
+        val engine = ReceiverEngine(setup.receiverIdentity, broken, { _, _ -> Done }, setup.clock::read)
+        val client = SenderClient(setup.senderIdentity, { engine.handle(it) }, setup.clock::read)
+        assertCode(ErrorCode.INTERNAL) { client.send(receiver, Stop) }
+    }
+
+    @Test
+    fun `höchstens vier offene Kopplungen, derselbe Sender ersetzt seine`() {
+        val setup = Setup()
+        val pin = setup.engine.openPairing()
+        val others = List(4) { SenderClient(SenderIdentity(Ids.generate(java.security.SecureRandom()), "Gerät $it"), setup.transport, setup.clock::read) }
+        others.forEach { it.startPairing() }
+        assertCode(ErrorCode.PAIRING_FAILED) { setup.sender.startPairing() }
+        // Ein erneuter Start desselben Senders verdrängt nur seine eigene offene Kopplung.
+        val again = others[0].startPairing()
+        others[0].confirmPairing(again, pin)
+        assertTrue(setup.store.senders.isNotEmpty())
+    }
+
+    @Test
     fun `falsche Methode, unbekannter Pfad, zu großer Körper, kaputtes JSON`() {
         val engine = Setup().engine
         assertEquals(405, engine.handle(HttpRequest("POST", Protocol.PATH_INFO)).status)

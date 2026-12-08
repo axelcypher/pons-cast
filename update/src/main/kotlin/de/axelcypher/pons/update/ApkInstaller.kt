@@ -65,8 +65,9 @@ public object ApkInstaller {
             }
         }
         mutableState.value = InstallState.Installing
+        var sessionId = -1
         try {
-            val sessionId = installer.createSession(params)
+            sessionId = installer.createSession(params)
             installer.openSession(sessionId).use { session ->
                 apk.inputStream().use { input ->
                     session.openWrite("base.apk", 0, apk.length()).use { output ->
@@ -80,10 +81,12 @@ public object ApkInstaller {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
                 session.commit(PendingIntent.getBroadcast(context, sessionId, intent, flags).intentSender)
             }
-        } catch (e: java.io.IOException) {
-            mutableState.value = InstallState.Failed("Installation konnte nicht starten: ${e.message}")
-        } catch (e: SecurityException) {
-            mutableState.value = InstallState.Failed("Installieren ist für diese App nicht erlaubt")
+        } catch (e: Exception) {
+            // Halb geschriebene Sitzung verwerfen, sonst belegt sie Speicher bis zum nächsten Neustart.
+            if (sessionId >= 0) runCatching { installer.abandonSession(sessionId) }
+            mutableState.value = InstallState.Failed(
+                if (e is SecurityException) "Installieren ist für diese App nicht erlaubt" else "Installation konnte nicht starten: ${e.message}",
+            )
         }
     }
 

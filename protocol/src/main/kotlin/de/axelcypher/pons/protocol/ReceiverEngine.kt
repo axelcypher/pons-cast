@@ -90,6 +90,9 @@ public class ReceiverEngine(
             }
         } catch (e: ProtocolException) {
             error(e.code, e.message ?: e.code.name)
+        } catch (_: Exception) {
+            // Speicher- oder Kryptofehler: nichts nach außen geben, der Server-Thread läuft weiter.
+            error(ErrorCode.INTERNAL, "Interner Fehler")
         }
 
     private inline fun expect(request: HttpRequest, method: String, block: () -> HttpResponse): HttpResponse {
@@ -129,6 +132,8 @@ public class ReceiverEngine(
     private fun pairStart(start: PairStart): HttpResponse {
         Validation.requireId("senderId", start.senderId)
         Validation.requireName("senderName", start.senderName)
+        // Erst günstig prüfen, ob gekoppelt werden darf; die Kryptografie kostet auf schwachen TVs spürbar.
+        synchronized(lock) { activeWindow() ?: fail(ErrorCode.PAIRING_CLOSED, "Kopplung am Fernseher nicht geöffnet") }
         val senderKey = Crypto.decodePublicKey(start.publicKey)
         val keyPair: KeyPair = Crypto.generateKeyPair(random)
         val receiverKey = Crypto.encodePublicKey(keyPair.public)
@@ -140,8 +145,11 @@ public class ReceiverEngine(
         synchronized(lock) {
             val current = activeWindow() ?: fail(ErrorCode.PAIRING_CLOSED, "Kopplung am Fernseher nicht geöffnet")
             val now = clock()
-            current.pending.entries.removeAll { it.value.expiresAt < now }
-            if (current.pending.size >= MAX_PENDING) current.pending.remove(current.pending.keys.first())
+            current.pending.entries.removeAll { it.value.expiresAt < now || it.value.senderId == start.senderId }
+            // Volle Liste: ablehnen statt verdrängen, sonst könnten Fremde eine laufende Kopplung kippen.
+            if (current.pending.size >= MAX_PENDING) {
+                fail(ErrorCode.PAIRING_FAILED, "Zu viele Kopplungen gleichzeitig, bitte gleich noch einmal versuchen")
+            }
             val secrets = PairingSecrets.derive(shared, current.pin, transcript)
             current.pending[pairingId] =
                 Pending(start.senderId, start.senderName, transcript, secrets, now + Protocol.PENDING_PAIRING_MS)
@@ -181,6 +189,7 @@ public class ReceiverEngine(
             ReplayGuard.Result.ACCEPTED -> Unit
             ReplayGuard.Result.STALE -> fail(ErrorCode.CLOCK_SKEW, "Uhrzeit von Sender und Fernseher weicht zu stark ab")
             ReplayGuard.Result.REPLAYED -> fail(ErrorCode.REPLAYED, "Befehl wurde schon ausgeführt")
+            ReplayGuard.Result.BUSY -> fail(ErrorCode.TOO_MANY_ATTEMPTS, "Zu viele Befehle, bitte kurz warten")
         }
         val reply = execute(sender, plaintext)
         val sealed = channel.seal(
@@ -215,7 +224,7 @@ public class ReceiverEngine(
             handler.handle(sender, command)
         } catch (e: ProtocolException) {
             Failed(e.code, e.message ?: e.code.name)
-        } catch (e: RuntimeException) {
+        } catch (e: Exception) {
             Failed(ErrorCode.INTERNAL, e.message ?: e.javaClass.simpleName)
         }
     }
