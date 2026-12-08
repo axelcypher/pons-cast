@@ -6,7 +6,7 @@ mit Auto-Update. Schritte nach [docs/steps/README.md](steps/README.md).
 | Nr. | Schritt | Abhängig von | Status |
 | --- | --- | --- | --- |
 | 01 | [Grundgerüst, Protokoll, Update, CI](steps/01-grundgeruest.md) | – | Review |
-| 02 | [Empfänger-App (TV)](steps/02-receiver.md) | 01 | offen |
+| 02 | [Empfänger-App (TV)](steps/02-receiver.md) | 01 | Review |
 | 03 | [Sender-App (Tablet, Handy)](steps/03-sender.md) | 01 | offen |
 | 04 | [Erstes Release 0.1.0 und Installation](steps/04-release-und-installation.md) | 02, 03 | offen |
 

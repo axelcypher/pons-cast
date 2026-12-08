@@ -1,0 +1,118 @@
+package de.axelcypher.pons.receiver.store
+
+import de.axelcypher.pons.protocol.PairedSender
+import java.io.File
+import java.nio.file.Files
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class FileSenderStoreTest {
+    /** Attrappe: „verpackt“ mit XOR und Präfix, damit man sieht, dass der Klartext nie in der Datei steht. */
+    private class XorWrapper(var broken: Boolean = false) : KeyWrapper {
+        var wraps = 0
+
+        override fun wrap(plain: ByteArray): ByteArray {
+            wraps++
+            return byteArrayOf(0x55) + plain.map { (it.toInt() xor 0x5A).toByte() }
+        }
+
+        override fun unwrap(wrapped: ByteArray): ByteArray {
+            check(!broken) { "Schlüssel weg" }
+            require(wrapped[0] == 0x55.toByte())
+            return wrapped.drop(1).map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
+        }
+    }
+
+    private val dir: File = Files.createTempDirectory("pons-store").toFile()
+    private val file = File(dir, "senders.json")
+    private val key = ByteArray(32) { it.toByte() }
+
+    @After
+    fun tearDown() {
+        dir.deleteRecursively()
+    }
+
+    private fun sender(id: String = "a".repeat(22), name: String = "Tablet", at: Long = 1L) = PairedSender(id, name, key, at)
+
+    @Test
+    fun `speichern, finden, entfernen`() {
+        val store = FileSenderStore(file, XorWrapper())
+        assertNull(store.find("a".repeat(22)))
+        store.save(sender())
+        assertEquals("Tablet", store.find("a".repeat(22))?.name)
+        assertEquals(listOf(SenderSummary("a".repeat(22), "Tablet", 1L)), store.list.value)
+        store.remove("a".repeat(22))
+        assertNull(store.find("a".repeat(22)))
+        assertTrue(store.list.value.isEmpty())
+    }
+
+    @Test
+    fun `bleibt über einen Neustart erhalten, Schlüssel nur verpackt`() {
+        val wrapper = XorWrapper()
+        FileSenderStore(file, wrapper).save(sender())
+        assertTrue(wrapper.wraps > 0)
+        val text = file.readText()
+        assertFalse("Klartext-Schlüssel in der Datei", text.contains(Hex.encode(key)))
+        val reloaded = FileSenderStore(file, wrapper).find("a".repeat(22))
+        assertArrayEquals(key, reloaded?.key)
+        assertEquals(1L, reloaded?.pairedAtMs)
+        assertFalse(File(dir, "senders.json.tmp").exists())
+    }
+
+    @Test
+    fun `erneutes Koppeln ersetzt den Eintrag und rückt ihn ans Ende`() {
+        val store = FileSenderStore(file, XorWrapper())
+        store.save(sender("a".repeat(22), "Alt", 1))
+        store.save(sender("b".repeat(22), "Handy", 2))
+        store.save(sender("a".repeat(22), "Tablet", 3))
+        assertEquals(listOf("Handy", "Tablet"), store.list.value.map { it.name })
+    }
+
+    @Test
+    fun `kaputte Datei ergibt eine leere Liste`() {
+        file.writeText("{kein json")
+        assertTrue(FileSenderStore(file, XorWrapper()).list.value.isEmpty())
+    }
+
+    @Test
+    fun `nicht mehr zu öffnende Schlüssel fallen weg`() {
+        val wrapper = XorWrapper()
+        FileSenderStore(file, wrapper).save(sender())
+        wrapper.broken = true
+        assertNull(FileSenderStore(file, wrapper).find("a".repeat(22)))
+    }
+
+    @Test
+    fun `scheitert das Speichern, bleibt der alte Stand`() {
+        val store = FileSenderStore(file, XorWrapper())
+        store.save(sender("a".repeat(22)))
+        dir.setWritable(false)
+        try {
+            store.save(sender("b".repeat(22)))
+            if (dir.canWrite()) return // als root greift der Schreibschutz nicht
+            fail("erwartet Fehler beim Speichern")
+        } catch (_: Exception) {
+            assertNull(store.find("b".repeat(22)))
+            assertEquals(1, store.list.value.size)
+        } finally {
+            dir.setWritable(true)
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `falsche Schlüssellänge wird abgelehnt`() {
+        FileSenderStore(file, XorWrapper()).save(PairedSender("a".repeat(22), "Tablet", ByteArray(16), 1))
+    }
+
+    @Test
+    fun `Hex hin und zurück`() {
+        val bytes = ByteArray(256) { it.toByte() }
+        assertArrayEquals(bytes, Hex.decode(Hex.encode(bytes)))
+    }
+}

@@ -1,0 +1,135 @@
+# Empfänger (Android-TV)
+
+Code: `receiver/` (Paket `de.axelcypher.pons.receiver`). Schritt: [02](steps/02-receiver.md).
+Zielgerät: Android-TV ab Android 7, geprüft für Android 12, 32-Bit-ARM, 1080p (Layout 960×540 dp).
+Keine nativen Bibliotheken: Media3 und OkHttp sind reines Java/Kotlin, die APK läuft also auch auf
+`armeabi-v7a`.
+
+## Aufbau
+
+| Teil | Datei | Android nötig | Aufgabe |
+| --- | --- | --- | --- |
+| `HttpServer` | `server/HttpServer.kt` | nein | HTTP/1.1 auf `ServerSocket`, reicht Anfragen an `ReceiverEngine.handle` |
+| `PlaybackCommandHandler` | `playback/PlaybackCommandHandler.kt` | nein | `CommandHandler` des Protokolls → `PlaybackControl`, wartet mit Timeout auf den Main-Thread |
+| Regeln | `playback/PlaybackRules.kt`, `Naming.kt` | nein | Header-Aufteilung, Cookie-Bereich, MIME-Hinweis, Zustände, Fehlermeldungen, Adresssperre, Update-Regel, Namen |
+| `FileSenderStore` | `store/FileSenderStore.kt` | nein | `PairedSenderStore` als JSON-Datei, Schlüssel über `KeyWrapper` verpackt |
+| `PlayerHttp` | `playback/PlayerHttp.kt` | nein | OkHttp mit `SafeDns` und `GuardInterceptor` |
+| `ExoPlaybackController` | `playback/ExoPlaybackController.kt` | ja | ExoPlayer, Sitzungen, YouTube-App |
+| `ReceiverRuntime` | `ReceiverRuntime.kt` | ja | Objektgraph je Prozess: Einstellungen, Speicher, Engine, Server, NSD, Update |
+| `ReceiverService`, `BootReceiver` | `ReceiverService.kt` | ja | Vordergrunddienst, Start beim Einschalten und nach Updates |
+| `MainActivity`, `ui/HomeScreen.kt` | | ja | Startbildschirm (Compose) |
+| `PlayerActivity` | | ja | Vollbild-Player mit Fernbedienung |
+
+## Dienst
+
+- `ReceiverService` ist ein Vordergrunddienst mit dauerhafter Benachrichtigung (Kanal
+  „Bereitschaft“, am TV meist unsichtbar), `START_STICKY`.
+- **Dienst-Typ `connectedDevice`:** Der Dienst ist die Gegenstelle für Tablet und Handy im
+  Heimnetz. `mediaPlayback` darf ab targetSdk 35 nicht aus `BOOT_COMPLETED` starten und passt nicht,
+  weil die Wiedergabe in einer sichtbaren Activity läuft. Android 14+ verlangt für den Typ eine
+  Netz-Berechtigung; der Dienst nutzt `CHANGE_WIFI_MULTICAST_STATE` und hält damit ein
+  Multicast-Lock, damit mDNS-Antworten im WLAN-Stromsparmodus ankommen.
+- Start: beim Öffnen der App, über `BootReceiver` bei `BOOT_COMPLETED` und
+  `MY_PACKAGE_REPLACED` (ein Selbst-Update beendet den Prozess; beide Anlässe dürfen laut Android
+  einen Vordergrunddienst starten). Fernseher mit Schnellstart booten beim Einschalten nicht neu;
+  dort läuft der Dienst einfach weiter.
+
+## Steuerserver (`HttpServer`)
+
+- Port `Protocol.DEFAULT_PORT` (47610), ist er belegt, ein freier. Maßgeblich ist der Port der
+  NSD-Anmeldung.
+- Eine Anfrage je Verbindung, Antwort immer mit `Content-Length` und `Connection: close`.
+  Körper nur mit `Content-Length`; `Transfer-Encoding` → 400, `Expect: 100-continue` → Zwischen-OK.
+- Grenzen: Kopf ≤ 8 KiB und Körper ≤ 64 KiB (sonst 413 `PAYLOAD_TOO_LARGE`), 10 s je Lesevorgang,
+  20 s für die ganze Anfrage (danach wird ohne Antwort geschlossen), höchstens 8 Verbindungen
+  gleichzeitig (weitere bekommen sofort 429 `TOO_MANY_ATTEMPTS`). Fehler kommen im
+  `ErrorBody`-Format des Protokolls; Ausnahmen im Handler werden 500 ohne Details.
+- Der Pfad wird ohne Query an die Engine gereicht.
+
+## Auffinden (NSD)
+
+`NsdManager.registerService` mit Typ `_ponscast._tcp` (ohne Schlusspunkt, ältere Android-Versionen
+lehnen ihn sonst ab), Name = Name des Fernsehers (auf 63 Bytes UTF-8 gekürzt; NSD kann bei
+Namensgleichheit „(2)“ anhängen), TXT `id` = Empfänger-ID, `v` = Protokollversion, tatsächlicher
+Port. Scheitert die Anmeldung, neuer Versuch nach 30 s. Neuer Name → neue Anmeldung.
+
+## Speicher
+
+- `ReceiverSettings` (SharedPreferences, nicht geheim): Empfänger-ID (einmal `Ids.generate()`),
+  Name (Standard „Fernseher“, 1 bis 30 Zeichen).
+- `FileSenderStore`: `noBackupFilesDir/senders.json`, je Sender ID, Name, Kopplungszeit und der
+  Kanalschlüssel, verpackt mit AES-256-GCM (`KeystoreKeyWrapper`, Schlüssel im Android Keystore,
+  verlässt ihn nie). Schreiben atomar (temporäre Datei, `fsync`, umbenennen); scheitert es, bleibt
+  der alte Stand auch im Speicher. Lässt sich ein Schlüssel nicht mehr öffnen (Keystore gelöscht),
+  fällt der Eintrag weg und der Sender koppelt neu. Kein Backup, keine Geräteübertragung.
+
+## Player
+
+- `ExoPlaybackController` hält den ExoPlayer im Prozess (nicht in der Activity), damit Befehle und
+  `status` unabhängig vom Bildschirm gehen. Jede `play`-Wiedergabe ist eine Sitzung; die
+  `PlayerActivity` zeigt die aktuelle Sitzung, schließt sie sich (Zurück, Home), endet die
+  Wiedergabe. Ende und Fehler bleiben für `status` sichtbar, bis der nächste Befehl kommt.
+- **HTTP über OkHttp** (Media3-OkHttp-Datenquelle). Weiterleitungen auch zwischen http und https.
+  - `SafeDns` verwirft aufgelöste Adressen des Fernsehers selbst (Loopback, Any, Adressen der
+    eigenen Schnittstellen); bleibt nichts übrig, gilt der Host als unbekannt.
+  - `GuardInterceptor` (Netzwerk-Interceptor, sieht jede Anfrage einzeln, auch nach Weiterleitungen
+    und für HLS-Segmente) bricht ab, wenn die Verbindung trotzdem beim Fernseher gelandet ist
+    (IP-Adressen ohne DNS), und setzt das Cookie nur für den Host der Video-Adresse und seine
+    Subdomains. Referer, Origin, Accept, Accept-Language gehen an jede Anfrage, der User-Agent aus
+    `play` (sonst `PonsCast/<Version>`).
+- `mimeType` ist ein Hinweis: HLS- und DASH-Typen werden an Media3 durchgereicht, sonst entscheidet
+  Media3 nach der Endung (`.m3u8`, `.mpd`), alles andere ist progressiv (MP4, WebM …).
+- Fehler: `status` liefert `ERROR` mit kurzer Meldung; bei HTTP-Fehlern steht der Code vorn
+  („HTTP 403: …“), damit der Sender den Proxy-Modus anbieten kann.
+- `youtube`: eigenen Player stoppen, `https://www.youtube.com/watch?v=<id>&t=<s>s` öffnen,
+  bevorzugt mit `com.google.android.youtube.tv`, sonst ohne Paket (z. B. Browser); gibt es keine
+  passende App, `failed` mit `UNSUPPORTED`.
+- Antworten: `play` liefert den Zustand (meist `LOADING`); `pause`, `resume`, `seek`, `seek_by`,
+  `stop` liefern den neuen Zustand, ohne geladenes Video ändern sie nichts und liefern `IDLE`.
+  Sprungziele bleiben zwischen 0 und der Dauer. Hängt der Main-Thread länger als 5 s: `failed`
+  mit `INTERNAL`.
+
+## Fernbedienung und Oberfläche
+
+- Player (`PlayerKeys`): OK, Enter, Play/Pause schaltet um; links/rechts, Spulen ±10 s; hoch/runter,
+  Info zeigen die Leiste; Zurück, Stopp beenden und schließen (Zurück erst beim Loslassen, sonst
+  bekommt die App darunter das Loslassen). Lautstärke, Home und Kanaltasten bleiben beim System.
+  Die Leiste (Titel, Zustand, Fortschritt) steht, solange nicht abgespielt wird, und 4 s nach einer
+  Taste. Am Ende schließt der Player nach 10 s, nach Fehlern nach 30 s (Bildschirm bleibt sonst an).
+- `PlayerActivity` hat einen eigenen Task (`taskAffinity`), „Zurück“ führt also zur App davor.
+- Startbildschirm: Name, Status, „Koppeln“ (PIN groß mit Restzeit, Hinweis nach Erfolg), „Name
+  ändern“, gekoppelte Geräte mit „Entfernen“, Hinweise auf fehlende Freigaben, Version
+  „X.Y.Z (build N)“. Eigener `TvButton` mit deutlichem Fokusrahmen; Schrift ab 20 sp.
+
+## Berechtigungen
+
+| Berechtigung | Wozu |
+| --- | --- |
+| `INTERNET` | Steuerserver, Videos laden |
+| `ACCESS_LOCAL_NETWORK` | ab Android 17 Heimnetz (eingehend, NSD); fragt die App beim Start |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Dienst |
+| `CHANGE_WIFI_MULTICAST_STATE` | Voraussetzung für `connectedDevice`, Multicast-Lock für mDNS |
+| `RECEIVE_BOOT_COMPLETED` | Start beim Einschalten |
+| `SYSTEM_ALERT_WINDOW` | ab Android 10 Player aus dem Hintergrund öffnen; am TV per ADB ([install.md](install.md)) |
+| `POST_NOTIFICATIONS` | Dauerbenachrichtigung ab Android 13 (wird am TV nicht angefragt) |
+| `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION` | aus `update` ([update.md](update.md)) |
+
+Ohne `SYSTEM_ALERT_WINDOW` öffnet sich der Player nur, wenn Pons Cast am TV gerade vorn ist; sonst
+antwortet `play` mit `failed` (`UNSUPPORTED`, Text mit Anleitung). Klartext-HTTP ist per
+Network-Security-Config erlaubt (Videoserver und Proxy-Modus nutzen `http://`).
+
+## Auto-Update
+
+`ReceiverService` prüft 2 Minuten nach dem Start und dann alle 6 Stunden
+(`ReceiverRuntime.runUpdate`): `Updater.check()`, fehlt „Unbekannte Apps installieren“, nur ein
+Hinweis; sonst laden und installieren, aber erst, wenn nichts läuft und der Player zu ist (Prüfung
+alle 5 Minuten). Debug-Builds prüfen nicht (andere Signatur). Braucht Android eine Bestätigung,
+startet `MainActivity` den Systemdialog, sobald sie vorn ist.
+
+## Annahmen und Grenzen
+
+- Cookies können bei einer Weiterleitung auf einen anderen Host nicht mitgehen; braucht ein CDN
+  auf einem Nachbar-Host die Cookies der Seite, scheitert die Wiedergabe und der Sender nutzt den
+  Proxy-Modus.
+- Der Schutz vor Wiederholung lebt nur im Speicher (siehe [protocol.md](protocol.md)).
+- Geschützte Videos (DRM) spielt der Empfänger nicht ab.

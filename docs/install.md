@@ -38,7 +38,13 @@ Gerät mit Debug-Build müsste die App erst deinstallieren.
    adb -s <tv-ip>:5555 shell pm grant de.axelcypher.pons.receiver android.permission.ACCESS_LOCAL_NETWORK
    ```
 
-5. App einmal starten, damit der Dienst läuft und beim nächsten Einschalten automatisch startet.
+5. App einmal starten, damit der Dienst läuft und beim nächsten Einschalten automatisch startet:
+
+   ```sh
+   adb -s <tv-ip>:5555 shell am start -n de.axelcypher.pons.receiver/.MainActivity
+   ```
+
+   Der Startbildschirm zeigt „Bereit“ und weist auf fehlende Freigaben hin ([receiver.md](receiver.md)).
 
 ## Tablet und Handy
 

@@ -1,6 +1,6 @@
 # 02 – Empfänger-App (TV)
 
-Status: offen
+Status: Review
 Abhängig von: 01
 Komplexität: komplex
 

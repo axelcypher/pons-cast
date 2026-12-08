@@ -12,7 +12,7 @@ Header, und der Fernseher spielt mit einem eigenen Player ab.
 | Teil | Wo | Aufgabe |
 | --- | --- | --- |
 | `sender` | Tablet, Handy | Browser (WebView) mit Werbefilter und Pop-up-Sperre; erkennt Videos, schickt sie samt Headern an den Fernseher; Fernbedienung; Rückfall: Video selbst durchreichen (Proxy-Modus) |
-| `receiver` | Android-TV | HTTP-Steuerserver als Vordergrunddienst, Anmeldung per NSD, Start beim Einschalten; Wiedergabe mit Media3 ExoPlayer und den mitgeschickten Headern; zeigt die PIN zum Koppeln |
+| `receiver` | Android-TV | HTTP-Steuerserver als Vordergrunddienst, Anmeldung per NSD, Start beim Einschalten und nach Updates; Wiedergabe mit Media3 ExoPlayer über OkHttp und den mitgeschickten Headern, YouTube-Links an die YouTube-App; zeigt die PIN zum Koppeln ([receiver.md](receiver.md)) |
 | `protocol` | beide | Nachrichten, Kopplung, Verschlüsselung, Prüfungen; reines Kotlin, ohne Android testbar |
 | `update` | beide | Auto-Update aus den GitHub-Releases ([update.md](update.md)) |
 | `dist` | Build | sammelt beide APKs und AABs unter den Namen, die der Updater erwartet |
