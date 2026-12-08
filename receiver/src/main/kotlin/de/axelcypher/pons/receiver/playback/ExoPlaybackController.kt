@@ -4,6 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
@@ -50,6 +52,7 @@ class ExoPlaybackController(
     private var sessionCounter = 0L
     private var title: String? = null
     private var errorMessage: String? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     /** Ende oder Fehler der letzten Wiedergabe, auch nachdem der Player schon zu ist (bis zum nächsten Befehl). */
     private var outcome: Status? = null
@@ -78,7 +81,7 @@ class ExoPlaybackController(
         outcome = null
         sessionCounter++
         sessionFlow.value = sessionCounter
-        showPlayer()
+        showPlayer(sessionCounter)
         return status()
     }
 
@@ -178,15 +181,29 @@ class ExoPlaybackController(
         return ReceiverPolicy.mayShowPlayer(overlay, foreground.inForeground)
     }
 
-    private fun showPlayer() {
+    /**
+     * Öffnet den Player. Blockiert das System den Start aus dem Hintergrund still (z. B. neuere
+     * Android-Versionen trotz Overlay-Freigabe), endet die Sitzung nach [PLAYER_START_TIMEOUT_MS]
+     * mit Fehler, statt ohne Bild weiterzuspielen.
+     */
+    private fun showPlayer(session: Long) {
         context.startActivity(
             Intent(context, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         )
+        mainHandler.postDelayed({
+            if (sessionFlow.value == session && !foreground.playerVisible.value) {
+                release()
+                outcome = Status(PlaybackState.ERROR, message = PLAYER_BLOCKED)
+            }
+        }, PLAYER_START_TIMEOUT_MS)
     }
 
     companion object {
         const val NEED_OVERLAY: String =
             "Der Fernseher darf den Player noch nicht selbst öffnen. Bitte Pons Cast am Fernseher öffnen und es noch einmal versuchen."
+        const val PLAYER_BLOCKED: String =
+            "Der Fernseher hat den Player nicht geöffnet. Bitte Pons Cast am Fernseher öffnen und es noch einmal versuchen."
+        private const val PLAYER_START_TIMEOUT_MS = 8_000L
         private val DEFAULT_USER_AGENT = "PonsCast/${BuildConfig.VERSION_NAME} (Linux; Android ${Build.VERSION.RELEASE})"
     }
 }

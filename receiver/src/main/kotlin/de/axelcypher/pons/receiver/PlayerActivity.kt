@@ -141,9 +141,15 @@ class PlayerActivity : ComponentActivity() {
             }
         }
         LaunchedEffect(session) { if (session == 0L) finish() }
-        // Am Ende bzw. bei Fehlern nicht ewig ein Standbild zeigen (Bildschirm bleibt sonst an).
+        // Am Ende bzw. bei Fehlern nicht ewig ein Standbild zeigen; bei langer Pause darf der
+        // Fernseher wieder in seinen Bildschirmschoner bzw. Standby (Bildschirm bleibt sonst an).
         LaunchedEffect(status.state) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             when (status.state) {
+                PlaybackState.PAUSED -> {
+                    delay(SCREEN_ON_WHILE_PAUSED_MS)
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
                 PlaybackState.ENDED -> {
                     delay(CLOSE_AFTER_END_MS)
                     finish()
@@ -190,6 +196,7 @@ class PlayerActivity : ComponentActivity() {
         private const val OVERLAY_AFTER_KEY_MS = 4_000L
         private const val CLOSE_AFTER_END_MS = 10_000L
         private const val CLOSE_AFTER_ERROR_MS = 30_000L
+        private const val SCREEN_ON_WHILE_PAUSED_MS = 10 * 60_000L
     }
 }
 

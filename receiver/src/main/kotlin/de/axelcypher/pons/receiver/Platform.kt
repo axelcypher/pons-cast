@@ -68,7 +68,10 @@ class KeystoreKeyWrapper(private val alias: String = "pons-cast-sender-keys") : 
 
     private fun loadOrCreate(): SecretKey {
         val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        if (store.containsAlias(alias)) {
+            // Nie unter vorhandenem Alias neu erzeugen: das machte alle Kopplungen endgültig unlesbar.
+            return store.getKey(alias, null) as? SecretKey ?: throw IllegalStateException("Schlüssel im Keystore gerade nicht lesbar")
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)

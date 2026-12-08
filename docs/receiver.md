@@ -41,8 +41,9 @@ Keine nativen Bibliotheken: Media3 und OkHttp sind reines Java/Kotlin, die APK l
 - Eine Anfrage je Verbindung, Antwort immer mit `Content-Length` und `Connection: close`.
   Körper nur mit `Content-Length`; `Transfer-Encoding` → 400, `Expect: 100-continue` → Zwischen-OK.
 - Grenzen: Kopf ≤ 8 KiB und Körper ≤ 64 KiB (sonst 413 `PAYLOAD_TOO_LARGE`), 10 s je Lesevorgang,
-  20 s für die ganze Anfrage (danach wird ohne Antwort geschlossen), höchstens 8 Verbindungen
-  gleichzeitig (weitere bekommen sofort 429 `TOO_MANY_ATTEMPTS`). Fehler kommen im
+  20 s für die ganze Anfrage (danach wird ohne Antwort geschlossen), nach der Antwort höchstens 1 s
+  Nachlauf zum Leeren ungelesener Reste, höchstens 8 Verbindungen gleichzeitig (weitere bekommen
+  sofort 429 `TOO_MANY_ATTEMPTS`). Fehler kommen im
   `ErrorBody`-Format des Protokolls; Ausnahmen im Handler werden 500 ohne Details.
 - Der Pfad wird ohne Query an die Engine gereicht.
 
@@ -60,8 +61,11 @@ Port. Scheitert die Anmeldung, neuer Versuch nach 30 s. Neuer Name → neue Anme
 - `FileSenderStore`: `noBackupFilesDir/senders.json`, je Sender ID, Name, Kopplungszeit und der
   Kanalschlüssel, verpackt mit AES-256-GCM (`KeystoreKeyWrapper`, Schlüssel im Android Keystore,
   verlässt ihn nie). Schreiben atomar (temporäre Datei, `fsync`, umbenennen); scheitert es, bleibt
-  der alte Stand auch im Speicher. Lässt sich ein Schlüssel nicht mehr öffnen (Keystore gelöscht),
-  fällt der Eintrag weg und der Sender koppelt neu. Kein Backup, keine Geräteübertragung.
+  der alte Stand auch im Speicher. Lässt sich ein Schlüssel beim Laden nicht öffnen (Keystore
+  gerade nicht bereit oder gelöscht), gilt der Sender als nicht gekoppelt, der Eintrag bleibt aber
+  unverändert in der Datei und in der Liste (zum Entfernen); beim nächsten Start wird erneut
+  versucht, neues Koppeln mit derselben ID ersetzt ihn. Den Keystore-Schlüssel legt die App nur an,
+  wenn es den Alias noch nicht gibt. Kein Backup, keine Geräteübertragung.
 
 ## Player
 
@@ -69,6 +73,9 @@ Port. Scheitert die Anmeldung, neuer Versuch nach 30 s. Neuer Name → neue Anme
   `status` unabhängig vom Bildschirm gehen. Jede `play`-Wiedergabe ist eine Sitzung; die
   `PlayerActivity` zeigt die aktuelle Sitzung, schließt sie sich (Zurück, Home), endet die
   Wiedergabe. Ende und Fehler bleiben für `status` sichtbar, bis der nächste Befehl kommt.
+  Ist die `PlayerActivity` 8 s nach `play` nicht sichtbar (System hat den Start aus dem
+  Hintergrund still blockiert), endet die Sitzung mit `ERROR` und Hinweis, statt ohne Bild zu
+  spielen.
 - **HTTP über OkHttp** (Media3-OkHttp-Datenquelle). Weiterleitungen auch zwischen http und https.
   - `SafeDns` verwirft aufgelöste Adressen des Fernsehers selbst (Loopback, Any, Link-Local,
     Adressen der eigenen Schnittstellen); bleibt nichts übrig, gilt der Host als unbekannt.
@@ -87,7 +94,8 @@ Port. Scheitert die Anmeldung, neuer Versuch nach 30 s. Neuer Name → neue Anme
   gibt es keine der Apps, `failed` mit `UNSUPPORTED`. `<queries>` im Manifest für die
   Paketsichtbarkeit ab Android 11. Braucht wie der Player die Overlay-Freigabe.
 - Antworten: `play` liefert den Zustand (meist `LOADING`); `pause`, `resume`, `seek`, `seek_by`,
-  `stop` liefern den neuen Zustand, ohne geladenes Video ändern sie nichts und liefern `IDLE`.
+  `stop` liefern den neuen Zustand; ohne Player ändern sie nichts und liefern den letzten Stand
+  (`IDLE`, oder `ENDED`/`ERROR` der zuletzt geschlossenen Wiedergabe).
   Sprungziele bleiben zwischen 0 und der Dauer. Hängt der Main-Thread länger als 5 s: `failed`
   mit `INTERNAL`.
 
@@ -97,9 +105,13 @@ Port. Scheitert die Anmeldung, neuer Versuch nach 30 s. Neuer Name → neue Anme
   Info zeigen die Leiste; Zurück, Stopp beenden und schließen (Zurück erst beim Loslassen, sonst
   bekommt die App darunter das Loslassen). Lautstärke, Home und Kanaltasten bleiben beim System.
   Die Leiste (Titel, Zustand, Fortschritt) steht, solange nicht abgespielt wird, und 4 s nach einer
-  Taste. Am Ende schließt der Player nach 10 s, nach Fehlern nach 30 s (Bildschirm bleibt sonst an).
+  Taste. Am Ende schließt der Player nach 10 s, nach Fehlern nach 30 s (Bildschirm bleibt sonst an);
+  nach 10 Minuten Pause gibt er den Bildschirm frei (Bildschirmschoner bzw. Standby des Fernsehers
+  dürfen wieder greifen), bei Weiterspielen hält er ihn wieder an.
 - `PlayerActivity` hat einen eigenen Task (`taskAffinity`), „Zurück“ führt also zur App davor.
-- Startbildschirm: Name, Status, „Koppeln“ (PIN groß mit Restzeit, Hinweis nach Erfolg), „Name
+- Startbildschirm: Name, Status, „Koppeln“ (PIN groß mit Restzeit; schließt die Engine das
+  Fenster, zeigt der Startbildschirm 10 s lang das Ergebnis: gekoppelt mit …, zu viele falsche
+  PINs oder abgelaufen; `PairingResult`), „Name
   ändern“, gekoppelte Geräte mit „Entfernen“, Hinweise auf fehlende Freigaben, Version
   „X.Y.Z (build N)“. Eigener `TvButton` mit deutlichem Fokusrahmen; Schrift ab 20 sp.
 
@@ -133,5 +145,13 @@ startet `MainActivity` den Systemdialog, sobald sie vorn ist.
 - Cookies können bei einer Weiterleitung auf einen anderen Host nicht mitgehen; braucht ein CDN
   auf einem Nachbar-Host die Cookies der Seite, scheitert die Wiedergabe und der Sender nutzt den
   Proxy-Modus.
-- Der Schutz vor Wiederholung lebt nur im Speicher (siehe [protocol.md](protocol.md)).
+- Der Schutz vor Wiederholung lebt nur im Speicher (siehe [protocol.md](protocol.md)). Auch
+  „Name ändern“ legt eine neue Engine an und leert ihn: Ein mitgeschnittener Befehl der letzten
+  2 Minuten würde danach noch einmal angenommen. Abhilfe braucht einen veränderlichen Namen in
+  `ReceiverEngine` (Protokolländerung, eigener PR).
+- Zwischen der letzten Leerlaufprüfung und dem Abschluss einer Update-Installation liegen einige
+  Sekunden (APK wird in die Installer-Sitzung kopiert); ein `play` in diesem Fenster bricht der
+  Neustart nach dem Update ab.
+- Ab Android 15 reicht die Overlay-Freigabe allein womöglich nicht, um den Player aus dem
+  Hintergrund zu öffnen; dann greift die 8-s-Prüfung oben (Zielgerät hat Android 12).
 - Geschützte Videos (DRM) spielt der Empfänger nicht ab.

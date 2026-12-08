@@ -13,6 +13,7 @@ import de.axelcypher.pons.receiver.playback.PlaybackCommandHandler
 import de.axelcypher.pons.receiver.playback.ReceiverPolicy
 import de.axelcypher.pons.receiver.server.HttpServer
 import de.axelcypher.pons.receiver.store.FileSenderStore
+import de.axelcypher.pons.receiver.store.SenderSummary
 import de.axelcypher.pons.update.ApkInstaller
 import de.axelcypher.pons.update.App
 import de.axelcypher.pons.update.Updater
@@ -37,6 +38,30 @@ sealed interface NetworkStatus {
 
 /** Offene Kopplung: PIN und Ablaufzeit (Uhr des Fernsehers). */
 data class PairingWindow(val pin: String, val expiresAtMs: Long, val openedAtMs: Long)
+
+/** Wie ein Kopplungsfenster geendet hat, das die Engine von sich aus geschlossen hat. */
+sealed interface PairingResult {
+    data class Paired(val senderName: String) : PairingResult
+
+    data object TooManyAttempts : PairingResult
+
+    data object Expired : PairingResult
+
+    companion object {
+        /**
+         * Ein seit dem Öffnen gekoppelter Sender heißt Erfolg; schloss die Engine vor Ablauf ohne
+         * neuen Sender, waren es zu viele falsche PINs; sonst ist die PIN abgelaufen.
+         */
+        fun of(window: PairingWindow, senders: List<SenderSummary>, nowMs: Long): PairingResult {
+            val newest = senders.filter { it.pairedAtMs >= window.openedAtMs }.maxByOrNull { it.pairedAtMs }
+            return when {
+                newest != null -> Paired(newest.name)
+                nowMs < window.expiresAtMs -> TooManyAttempts
+                else -> Expired
+            }
+        }
+    }
+}
 
 /** Was das Auto-Update gerade tut (die Installation selbst meldet `ApkInstaller.state`). */
 sealed interface UpdateStatus {
@@ -73,6 +98,9 @@ class ReceiverRuntime(private val app: Application) {
 
     private val pairingFlow = MutableStateFlow<PairingWindow?>(null)
     val pairing: StateFlow<PairingWindow?> = pairingFlow.asStateFlow()
+
+    private val pairingResultFlow = MutableStateFlow<PairingResult?>(null)
+    val pairingResult: StateFlow<PairingResult?> = pairingResultFlow.asStateFlow()
 
     private val nameFlow = MutableStateFlow(settings.name)
     val name: StateFlow<String> = nameFlow.asStateFlow()
@@ -119,6 +147,7 @@ class ReceiverRuntime(private val app: Application) {
     }
 
     fun openPairing(): PairingWindow {
+        pairingResultFlow.value = null
         val now = System.currentTimeMillis()
         val window = PairingWindow(engine.openPairing(), now + Protocol.PIN_LIFETIME_MS, now)
         pairingFlow.value = window
@@ -130,9 +159,19 @@ class ReceiverRuntime(private val app: Application) {
         pairingFlow.value = null
     }
 
-    /** Fragt die Engine, ob die Kopplung noch offen ist (sie schließt nach Erfolg, Ablauf oder Fehlversuchen). */
+    /**
+     * Fragt die Engine, ob die Kopplung noch offen ist (sie schließt nach Erfolg, Ablauf oder
+     * Fehlversuchen), und merkt sich dann das Ergebnis für den Hinweis auf dem Startbildschirm.
+     */
     fun refreshPairing() {
-        if (pairingFlow.value != null && engine.currentPin() == null) pairingFlow.value = null
+        val window = pairingFlow.value ?: return
+        if (engine.currentPin() != null) return
+        pairingResultFlow.value = PairingResult.of(window, store.list.value, System.currentTimeMillis())
+        pairingFlow.value = null
+    }
+
+    fun clearPairingResult() {
+        pairingResultFlow.value = null
     }
 
     private fun updateVisible(name: String?) {

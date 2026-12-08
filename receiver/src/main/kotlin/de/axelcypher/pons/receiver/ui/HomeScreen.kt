@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.axelcypher.pons.receiver.NameRules
 import de.axelcypher.pons.receiver.NetworkStatus
+import de.axelcypher.pons.receiver.PairingResult
 import de.axelcypher.pons.receiver.PairingWindow
 import de.axelcypher.pons.receiver.R
 import de.axelcypher.pons.receiver.ReceiverRuntime
@@ -64,6 +65,7 @@ class HomeActions(
     val openPairing: () -> PairingWindow,
     val closePairing: () -> Unit,
     val refreshPairing: () -> Unit,
+    val clearPairingResult: () -> Unit,
     val rename: (String) -> Unit,
     val removeSender: (String) -> Unit,
     val openOverlaySettings: () -> Unit,
@@ -76,6 +78,7 @@ fun HomeScreen(runtime: ReceiverRuntime, hints: Hints, actions: HomeActions) {
     val name by runtime.name.collectAsState()
     val network by runtime.network.collectAsState()
     val pairing by runtime.pairing.collectAsState()
+    val pairingResult by runtime.pairingResult.collectAsState()
     val senders by runtime.store.list.collectAsState()
     val update by runtime.update.collectAsState()
     val install by ApkInstaller.state.collectAsState()
@@ -84,7 +87,7 @@ fun HomeScreen(runtime: ReceiverRuntime, hints: Hints, actions: HomeActions) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val window = pairing
         when {
-            window != null -> PairingPanel(window, senders, actions)
+            window != null -> PairingPanel(window, actions)
             renaming -> RenamePanel(name, onSave = { actions.rename(it); renaming = false }, onCancel = { renaming = false })
             else -> Row(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 32.dp),
@@ -101,6 +104,7 @@ fun HomeScreen(runtime: ReceiverRuntime, hints: Hints, actions: HomeActions) {
                         TvButton(stringResource(R.string.rename), onClick = { renaming = true })
                     }
                     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                    pairingResult?.let { PairingNotice(it, actions.clearPairingResult) }
                     HintList(hints, update, install, actions)
                     Spacer(Modifier.weight(1f))
                     Text(stringResource(R.string.version_label, runtime.versionLabel), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -180,8 +184,33 @@ private fun SenderList(senders: List<SenderSummary>, onRemove: (String) -> Unit,
     }
 }
 
+/** Ergebnis der letzten Kopplung, einige Sekunden auf dem Startbildschirm. */
 @Composable
-private fun PairingPanel(window: PairingWindow, senders: List<SenderSummary>, actions: HomeActions) {
+private fun PairingNotice(result: PairingResult, onTimeout: () -> Unit) {
+    LaunchedEffect(result) {
+        delay(PAIRING_NOTICE_MS)
+        onTimeout()
+    }
+    val text = when (result) {
+        is PairingResult.Paired -> stringResource(R.string.pairing_done, result.senderName)
+        PairingResult.TooManyAttempts -> stringResource(R.string.pairing_too_many)
+        PairingResult.Expired -> stringResource(R.string.pairing_expired)
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+    )
+}
+
+private const val PAIRING_NOTICE_MS = 10_000L
+
+@Composable
+private fun PairingPanel(window: PairingWindow, actions: HomeActions) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(window) {
         while (true) {
@@ -190,7 +219,6 @@ private fun PairingPanel(window: PairingWindow, senders: List<SenderSummary>, ac
             delay(1_000)
         }
     }
-    val newest = senders.lastOrNull()?.takeIf { it.pairedAtMs >= window.openedAtMs }
     val focus = remember { FocusRequester() }
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 32.dp),
@@ -207,9 +235,6 @@ private fun PairingPanel(window: PairingWindow, senders: List<SenderSummary>, ac
         )
         val remaining = (window.expiresAtMs - now).coerceAtLeast(0)
         Text(stringResource(R.string.pairing_remaining, TimeText.format(remaining)), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (newest != null) {
-            Text(stringResource(R.string.pairing_done, newest.name), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-        }
         TvButton(stringResource(R.string.cancel), onClick = actions.closePairing, modifier = Modifier.focusRequester(focus))
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }

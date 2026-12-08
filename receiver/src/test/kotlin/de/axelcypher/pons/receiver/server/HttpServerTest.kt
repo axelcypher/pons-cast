@@ -223,6 +223,31 @@ class HttpServerTest {
         assertEquals("HTTP/1.1 200 OK", exchange("GET /v1/info HTTP/1.1\r\n\r\n").first)
     }
 
+    /** Aus Review 02 Versuch 1 (R1-M1): Nachlaufendes Tröpfeln nach der Antwort hält den Platz nicht. */
+    @Test
+    fun `Tröpfeln nach der Antwort gibt den Platz nach kurzer Frist frei`() {
+        server.close()
+        server = HttpServer({ handler(it) }, config(readTimeoutMs = 1_000, deadlineMs = 1_000, maxConnections = 1))
+        server.start()
+        connect().use { slow ->
+            slow.getOutputStream().apply {
+                write("GET /v1/info HTTP/1.1\r\n\r\n".toByteArray())
+                flush()
+            }
+            val start = System.currentTimeMillis()
+            try {
+                while (System.currentTimeMillis() - start < 3_000) {
+                    slow.getOutputStream().write('x'.code)
+                    slow.getOutputStream().flush()
+                    Thread.sleep(300)
+                }
+            } catch (_: IOException) {
+                // Server hat die Verbindung geschlossen: genau das ist gewollt.
+            }
+            assertEquals("HTTP/1.1 200 OK", exchange("GET /v1/info HTTP/1.1\r\n\r\n").first)
+        }
+    }
+
     @Test
     fun `belegter Port weicht auf einen freien aus`() {
         ServerSocket(0, 1, loopback).use { taken ->

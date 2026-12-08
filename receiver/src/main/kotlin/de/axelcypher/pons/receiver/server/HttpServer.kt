@@ -182,16 +182,20 @@ class HttpServer(
 
     /**
      * Nach der Antwort ungelesene Reste (z. B. ein abgelehnter, zu großer Körper) kurz lesen, damit
-     * das Schließen kein RST auslöst, das die Antwort beim Client verwirft.
+     * das Schließen kein RST auslöst, das die Antwort beim Client verwirft. Höchstens
+     * [DRAIN_DEADLINE_MS] insgesamt, damit ein tröpfelnder Client den Platz nicht hält.
      */
     private fun drain(client: Socket) {
         client.shutdownOutput()
-        client.soTimeout = DRAIN_TIMEOUT_MS
+        val deadline = System.currentTimeMillis() + DRAIN_DEADLINE_MS
         val input = client.getInputStream()
         val buffer = ByteArray(BUFFER_SIZE)
         var total = 0
         try {
             while (total < MAX_DRAIN_BYTES) {
+                val left = deadline - System.currentTimeMillis()
+                if (left <= 0) break
+                client.soTimeout = left.coerceAtMost(DRAIN_TIMEOUT_MS.toLong()).toInt()
                 val n = input.read(buffer)
                 if (n < 0) break
                 total += n
@@ -214,6 +218,7 @@ class HttpServer(
         private const val ACCEPT_BACKOFF_MS = 100L
         private const val REJECT_TIMEOUT_MS = 1_000
         private const val DRAIN_TIMEOUT_MS = 500
+        private const val DRAIN_DEADLINE_MS = 1_000L
         private const val MAX_DRAIN_BYTES = 128 * 1024
         private const val BUFFER_SIZE = 8 * 1024
 

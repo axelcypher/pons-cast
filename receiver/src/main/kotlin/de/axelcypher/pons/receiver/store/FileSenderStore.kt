@@ -29,7 +29,9 @@ data class SenderSummary(val id: String, val name: String, val pairedAtMs: Long)
 /**
  * Gekoppelte Sender als JSON-Datei (in der App unter `noBackupFilesDir`), Schlüssel nur verpackt
  * ([KeyWrapper]). Threadsicher; schreibt atomar (temporäre Datei, dann umbenennen). Einträge, deren
- * Schlüssel sich nicht öffnen lässt, fallen weg: Der Sender muss neu koppeln.
+ * Schlüssel sich beim Laden nicht öffnen lässt, bleiben unverändert in der Datei und in [list]
+ * (zum Entfernen), werden aber nicht als gekoppelt erkannt; nach einem Neustart wird erneut
+ * versucht. Ein Sender, der mit derselben ID neu koppelt, ersetzt den Eintrag.
  */
 class FileSenderStore(private val file: File, private val wrapper: KeyWrapper) : PairedSenderStore {
     @Serializable
@@ -40,6 +42,7 @@ class FileSenderStore(private val file: File, private val wrapper: KeyWrapper) :
 
     private val lock = Any()
     private val senders = LinkedHashMap<String, PairedSender>()
+    private val locked = LinkedHashMap<String, Entry>()
     private val summaries = MutableStateFlow<List<SenderSummary>>(emptyList())
 
     /** Gekoppelte Sender für die Anzeige, neueste zuletzt. */
@@ -47,7 +50,7 @@ class FileSenderStore(private val file: File, private val wrapper: KeyWrapper) :
 
     init {
         synchronized(lock) {
-            load().forEach { senders[it.id] = it }
+            load()
             publish()
         }
     }
@@ -58,6 +61,7 @@ class FileSenderStore(private val file: File, private val wrapper: KeyWrapper) :
         require(sender.key.size == KEY_BYTES) { "Kanalschlüssel muss $KEY_BYTES Bytes haben" }
         synchronized(lock) {
             change {
+                locked.remove(sender.id)
                 senders.remove(sender.id)
                 senders[sender.id] = sender
             }
@@ -66,52 +70,63 @@ class FileSenderStore(private val file: File, private val wrapper: KeyWrapper) :
 
     override fun remove(id: String) {
         synchronized(lock) {
-            if (senders.containsKey(id)) change { senders.remove(id) }
+            if (senders.containsKey(id) || locked.containsKey(id)) {
+                change {
+                    senders.remove(id)
+                    locked.remove(id)
+                }
+            }
         }
     }
 
     /** Ändert die Liste und speichert; scheitert das Speichern, bleibt der alte Stand (auch im Speicher). */
     private inline fun change(block: () -> Unit) {
         val before = LinkedHashMap(senders)
+        val lockedBefore = LinkedHashMap(locked)
         block()
         try {
             persist()
         } catch (e: Exception) {
             senders.clear()
             senders.putAll(before)
+            locked.clear()
+            locked.putAll(lockedBefore)
             throw e
         }
         publish()
     }
 
     private fun publish() {
-        summaries.value = senders.values.map { SenderSummary(it.id, it.name, it.pairedAtMs) }
+        summaries.value = (senders.values.map { SenderSummary(it.id, it.name, it.pairedAtMs) } +
+            locked.values.map { SenderSummary(it.id, it.name, it.pairedAtMs) })
+            .sortedBy { it.pairedAtMs }
     }
 
-    private fun load(): List<PairedSender> {
-        if (!file.exists()) return emptyList()
+    private fun load() {
+        if (!file.exists()) return
         val content = try {
             Protocol.json.decodeFromString(Content.serializer(), file.readText(Charsets.UTF_8))
         } catch (_: SerializationException) {
-            return emptyList()
+            return
         } catch (_: IllegalArgumentException) {
-            return emptyList()
+            return
         } catch (_: IOException) {
-            return emptyList()
+            return
         }
-        return content.senders.mapNotNull { entry ->
-            try {
-                val key = wrapper.unwrap(Hex.decode(entry.key))
-                if (key.size == KEY_BYTES) PairedSender(entry.id, entry.name, key, entry.pairedAtMs) else null
+        for (entry in content.senders) {
+            val key = try {
+                wrapper.unwrap(Hex.decode(entry.key)).takeIf { it.size == KEY_BYTES }
             } catch (_: Exception) {
                 null
             }
+            if (key != null) senders[entry.id] = PairedSender(entry.id, entry.name, key, entry.pairedAtMs) else locked[entry.id] = entry
         }
     }
 
     private fun persist() {
         val content = Content(
-            senders = senders.values.map { Entry(it.id, it.name, Hex.encode(wrapper.wrap(it.key)), it.pairedAtMs) },
+            senders = locked.values.toList() +
+                senders.values.map { Entry(it.id, it.name, Hex.encode(wrapper.wrap(it.key)), it.pairedAtMs) },
         )
         val bytes = Protocol.json.encodeToString(Content.serializer(), content).toByteArray(Charsets.UTF_8)
         file.parentFile?.mkdirs()

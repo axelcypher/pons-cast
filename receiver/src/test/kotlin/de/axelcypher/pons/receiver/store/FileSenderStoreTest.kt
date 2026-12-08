@@ -81,11 +81,37 @@ class FileSenderStoreTest {
     }
 
     @Test
-    fun `nicht mehr zu öffnende Schlüssel fallen weg`() {
+    fun `nicht zu öffnende Schlüssel gelten nicht als gekoppelt, bleiben aber erhalten`() {
         val wrapper = XorWrapper()
         FileSenderStore(file, wrapper).save(sender())
         wrapper.broken = true
-        assertNull(FileSenderStore(file, wrapper).find("a".repeat(22)))
+        val locked = FileSenderStore(file, wrapper)
+        assertNull(locked.find("a".repeat(22)))
+        assertEquals(listOf("Tablet"), locked.list.value.map { it.name })
+        // Ein anderer Sender wird gespeichert, der gesperrte Eintrag bleibt unverändert in der Datei.
+        wrapper.broken = false
+        locked.save(sender("b".repeat(22), "Handy", 2))
+        val reopened = FileSenderStore(file, wrapper)
+        assertArrayEquals(key, reopened.find("a".repeat(22))?.key)
+        assertEquals(listOf("Tablet", "Handy"), reopened.list.value.map { it.name })
+    }
+
+    @Test
+    fun `gesperrter Eintrag lässt sich entfernen und durch neues Koppeln ersetzen`() {
+        val wrapper = XorWrapper()
+        FileSenderStore(file, wrapper).apply {
+            save(sender("a".repeat(22), "Tablet", 1))
+            save(sender("b".repeat(22), "Handy", 2))
+        }
+        wrapper.broken = true
+        val locked = FileSenderStore(file, wrapper)
+        locked.remove("a".repeat(22))
+        locked.save(sender("b".repeat(22), "Handy neu", 3))
+        assertEquals(listOf("Handy neu"), locked.list.value.map { it.name })
+        wrapper.broken = false
+        val reopened = FileSenderStore(file, wrapper)
+        assertNull(reopened.find("a".repeat(22)))
+        assertEquals("Handy neu", reopened.find("b".repeat(22))?.name)
     }
 
     @Test

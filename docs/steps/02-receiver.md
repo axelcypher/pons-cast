@@ -1,6 +1,6 @@
 # 02 – Empfänger-App (TV)
 
-Status: Review
+Status: bestanden (8.6, Versuch 1)
 Abhängig von: 01
 Komplexität: komplex
 

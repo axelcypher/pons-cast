@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +24,7 @@ import de.axelcypher.pons.receiver.ui.HomeActions
 import de.axelcypher.pons.receiver.ui.HomeScreen
 import de.axelcypher.pons.update.ApkInstaller
 import de.axelcypher.pons.update.InstallState
+import java.io.IOException
 import kotlinx.coroutines.launch
 
 /**
@@ -44,8 +46,15 @@ class MainActivity : ComponentActivity() {
             openPairing = { runtime.openPairing() },
             closePairing = { runtime.closePairing() },
             refreshPairing = { runtime.refreshPairing() },
+            clearPairingResult = { runtime.clearPairingResult() },
             rename = { runtime.rename(it) },
-            removeSender = { runtime.store.remove(it) },
+            removeSender = { id ->
+                try {
+                    runtime.store.remove(id)
+                } catch (_: IOException) {
+                    Toast.makeText(this, R.string.remove_failed, Toast.LENGTH_LONG).show()
+                }
+            },
             openOverlaySettings = {
                 open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
             },
