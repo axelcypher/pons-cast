@@ -41,6 +41,10 @@ Zielgerät der Nutzerin (Stand 08.12.): Lenovo-Tablet mit Android 16 (API 36), 6
    `Command.Play` mit `referer` (Seitenadresse), `origin`, `cookie`
    (`CookieManager.getCookie(videoUrl)`), `user-agent` (der der WebView), Titel der Seite und
    Startposition. Danach das Video in der WebView pausieren und zur Fernbedienung wechseln.
+   **YouTube (Wunsch des Nutzers):** Liefert `YouTubeLinks.videoId(seitenadresse)` eine Kennung,
+   schickt der Knopf `OpenYouTube(videoId, startMs)` statt `Play` (Startzeit aus der WebView,
+   sonst `YouTubeLinks.startMs`); der TV öffnet dann seine YouTube-App. Gilt auch für geteilte
+   Links (Teilen-Ziel der App). Mit Test.
 6. **Fernbedienung:** Pause/Weiter, ±10 s, ±30 s, Stopp, Positionsleiste mit Sprung, Titel,
    Fehlermeldung des Fernsehers in klaren Worten. Solange sichtbar, jede Sekunde `GetStatus`.
 7. **Auffinden und Koppeln:** `NsdManager.discoverServices(Protocol.SERVICE_TYPE)`, auflösen (ab

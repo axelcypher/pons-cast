@@ -1,5 +1,6 @@
 package de.axelcypher.pons.protocol
 
+import java.net.IDN
 import java.net.InetAddress
 import java.net.URI
 import java.net.URISyntaxException
@@ -78,13 +79,7 @@ public object Validation {
         }
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") bad("url muss mit http:// oder https:// beginnen")
-        val host = hostOf(uri)?.lowercase()?.trimEnd('.')
-        if (host.isNullOrEmpty()) bad("url hat keinen Host")
-        // Prozentkodierung und Sonderzeichen im Host würden Parser unterschiedlich auslegen
-        // (%31 → 1, %6c… → localhost); erlaubt sind nur Buchstaben, Ziffern, '-', '_', '.'.
-        if (!host.startsWith("[") && !host.all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }) {
-            bad("url hat unzulässige Zeichen im Host")
-        }
+        val host = normalizedHost(uri)
         if (host == "localhost" || host.endsWith(".localhost")) bad(SELF)
         if (host.startsWith("[")) {
             requirePublicIpv6(host)
@@ -96,6 +91,36 @@ public object Validation {
             if (isSelfV4(host.split('.').map(String::toInt).toIntArray())) bad(SELF)
         }
     }
+
+    /**
+     * Host in der Form, die Netzwerkbibliotheken tatsächlich ansprechen: per IDNA nach ASCII
+     * (Umlaute → Punycode, Vollbreiten-Zeichen wie `１` oder `ｌ` → ASCII), klein, ohne Punkt am Ende.
+     * Danach sind nur `a-z`, `0-9`, `-`, `_` und `.` erlaubt, also auch keine Prozentkodierung
+     * (`%31` → `1`). IPv6-Literale bleiben in Klammern.
+     */
+    private fun normalizedHost(uri: URI): String {
+        val raw = hostOf(uri)?.trimEnd('.')
+        if (raw.isNullOrEmpty()) bad("url hat keinen Host")
+        if (raw.startsWith("[")) return raw.lowercase()
+        val ascii = try {
+            IDN.toASCII(raw, 0).lowercase().trimEnd('.')
+        } catch (_: IllegalArgumentException) {
+            bad("url hat unzulässige Zeichen im Host")
+        }
+        if (ascii.isEmpty()) bad("url hat keinen Host")
+        if (!ascii.all { it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' || it == '.' }) {
+            bad("url hat unzulässige Zeichen im Host")
+        }
+        // Ein xn--Label, das nicht zu echtem Unicode dekodiert, lesen Bibliotheken nach UTS 46
+        // unterschiedlich (xn--localhost- → localhost); solche Labels sind nie echte Domains.
+        if (ascii.split('.').any { it.startsWith("xn--") && !decodesToUnicode(it) }) {
+            bad("url hat ein ungültiges xn--Label im Host")
+        }
+        return ascii
+    }
+
+    private fun decodesToUnicode(label: String): Boolean =
+        runCatching { IDN.toUnicode(label, 0) }.getOrNull()?.let { decoded -> decoded.any { it.code > 0x7f } } == true
 
     /** Host aus der URL; `java.net.URI` liefert für Namen mit `_` oder Umlauten keinen, dann aus der Autorität. */
     private fun hostOf(uri: URI): String? {

@@ -41,6 +41,19 @@ class YouTubeLinksTest {
     }
 
     @Test
+    fun `Startzeit aus dem Link`() {
+        assertEquals(42_000, YouTubeLinks.startMs("https://youtu.be/$id?t=42"))
+        assertEquals(42_000, YouTubeLinks.startMs("https://www.youtube.com/watch?v=$id&t=42s"))
+        assertEquals(62_000, YouTubeLinks.startMs("https://www.youtube.com/watch?v=$id&t=1m2s"))
+        assertEquals(3_723_000, YouTubeLinks.startMs("https://www.youtube.com/watch?v=$id&t=1h2m3s"))
+        assertEquals(90_000, YouTubeLinks.startMs("https://www.youtube.com/embed/$id?start=90"))
+        assertEquals(15_000, YouTubeLinks.startMs("https://www.youtube.com/watch?v=$id#t=15"))
+        assertEquals(0, YouTubeLinks.startMs("https://www.youtube.com/watch?v=$id"))
+        assertEquals(0, YouTubeLinks.startMs("https://www.youtube.com/watch?v=$id&t=abc"))
+        assertEquals(0, YouTubeLinks.startMs("https://www.youtube.com/watch?v=$id&t="))
+    }
+
+    @Test
     fun `Befehl wird geprüft`() {
         Validation.requireValid(OpenYouTube(id, startMs = 1000))
         assertCode(ErrorCode.BAD_REQUEST) { Validation.requireValid(OpenYouTube("zu-kurz")) }

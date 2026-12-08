@@ -48,6 +48,14 @@ class ValidationTest {
         bad(Play(url = "http://127.0.0.1./"))
         bad(Play(url = "http://127.0.0.%31/"))
         bad(Play(url = "http://%6c%6f%63%61%6c%68%6f%73%74:47610/"))
+        bad(Play(url = "http://127.0.0.\uFF11/"))
+        bad(Play(url = "http://\uFF4C\uFF4F\uFF43\uFF41\uFF4C\uFF48\uFF4F\uFF53\uFF54/"))
+        bad(Play(url = "http://\uFF11\uFF12\uFF17.0.0.1/"))
+        bad(Play(url = "http://localhost\uFF0E/"))
+        bad(Play(url = "http://xn--localhost-/"))
+        bad(Play(url = "http://127.0.0.xn--1-/"))
+        bad(Play(url = "http://xn--0-.xn--0-.xn--0-.xn--0-/"))
+        bad(Play(url = "http://x.xn--localhost-/"))
     }
 
     @Test
@@ -65,6 +73,7 @@ class ValidationTest {
         ok(Play(url = "http://10.0.0.5/a.mp4"))
         ok(Play(url = "https://cdn_01.example.org/video.m3u8"))
         ok(Play(url = "https://münchen.example/a.mp4"))
+        ok(Play(url = "https://xn--mnchen-3ya.example/a.mp4"))
         ok(Play(url = "https://1e100.example/a.mp4"))
         ok(Play(url = "https://user:pw@example.org:8443/a.mp4"))
     }
