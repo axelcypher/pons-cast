@@ -6,6 +6,7 @@ import de.axelcypher.pons.protocol.Done
 import de.axelcypher.pons.protocol.ErrorCode
 import de.axelcypher.pons.protocol.Failed
 import de.axelcypher.pons.protocol.Forget
+import de.axelcypher.pons.protocol.GetBookmarks
 import de.axelcypher.pons.protocol.GetStatus
 import de.axelcypher.pons.protocol.OpenYouTube
 import de.axelcypher.pons.protocol.PairedSender
@@ -59,12 +60,15 @@ class PlaybackCommandHandler(
     private val mainThread: MainThread,
     private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
 ) : CommandHandler {
-    override fun handle(sender: PairedSender, command: Command): Reply =
-        try {
+    override fun handle(sender: PairedSender, command: Command): Reply {
+        // Lesezeichen brauchen den Player nicht und sollen nicht auf den Hauptthread warten.
+        if (command == GetBookmarks) return NO_BOOKMARKS
+        return try {
             mainThread.call(timeoutMs) { execute(command) }
         } catch (_: TimeoutException) {
             Failed(ErrorCode.INTERNAL, "Der Fernseher reagiert gerade nicht, bitte gleich noch einmal versuchen")
         }
+    }
 
     internal fun execute(command: Command): Reply =
         when (command) {
@@ -81,6 +85,7 @@ class PlaybackCommandHandler(
             GetStatus -> player.status()
             // Erledigt die Engine selbst, bevor sie den Handler ruft.
             Forget -> Done
+            GetBookmarks -> NO_BOOKMARKS
         }
 
     private inline fun whenLoaded(action: (Status) -> Unit): Status {
@@ -92,6 +97,9 @@ class PlaybackCommandHandler(
 
     companion object {
         const val DEFAULT_TIMEOUT_MS: Long = 5_000
+
+        // Die Liste am Fernseher kommt mit Schritt 06; bis dahin zeigen Sender nur ihre eigenen.
+        private val NO_BOOKMARKS = Failed(ErrorCode.UNSUPPORTED, "Lesezeichen kennt dieser Fernseher noch nicht")
     }
 }
 

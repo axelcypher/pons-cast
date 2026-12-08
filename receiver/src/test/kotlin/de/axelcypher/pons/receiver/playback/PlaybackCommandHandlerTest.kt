@@ -4,6 +4,7 @@ import de.axelcypher.pons.protocol.Done
 import de.axelcypher.pons.protocol.ErrorCode
 import de.axelcypher.pons.protocol.Failed
 import de.axelcypher.pons.protocol.Forget
+import de.axelcypher.pons.protocol.GetBookmarks
 import de.axelcypher.pons.protocol.GetStatus
 import de.axelcypher.pons.protocol.OpenYouTube
 import de.axelcypher.pons.protocol.PairedSender
@@ -99,5 +100,8 @@ class PlaybackCommandHandlerTest {
         val reply = PlaybackCommandHandler(player, stuck).handle(sender, Pause) as Failed
         assertEquals(ErrorCode.INTERNAL, reply.code)
         assertTrue(reply.message.contains("reagiert"))
+        // Lesezeichen warten nicht auf den Main-Thread; bis Schritt 06 gibt es sie nicht.
+        val bookmarks = PlaybackCommandHandler(player, stuck).handle(sender, GetBookmarks) as Failed
+        assertEquals(ErrorCode.UNSUPPORTED, bookmarks.code)
     }
 }

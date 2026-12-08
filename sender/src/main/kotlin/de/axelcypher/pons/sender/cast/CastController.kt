@@ -1,5 +1,6 @@
 package de.axelcypher.pons.sender.cast
 
+import de.axelcypher.pons.protocol.Bookmarks
 import de.axelcypher.pons.protocol.Command
 import de.axelcypher.pons.protocol.Done
 import de.axelcypher.pons.protocol.Failed
@@ -227,7 +228,8 @@ class CastController(
                     )
                 }
             }
-            is Done -> {
+            // `bookmarks` kommt auf Steuerbefehle nicht vor; wenn doch, hat der Fernseher geantwortet.
+            is Done, is Bookmarks -> {
                 problemSticky = false
                 mutableState.update { it.copy(busy = false, problem = null) }
             }
