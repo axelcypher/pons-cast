@@ -48,6 +48,10 @@ class ValidationTest {
         bad(Play(url = "http://127.0.0.1./"))
         bad(Play(url = "http://127.0.0.%31/"))
         bad(Play(url = "http://%6c%6f%63%61%6c%68%6f%73%74:47610/"))
+        bad(Play(url = "http://127.0.0.\uFF11/"))
+        bad(Play(url = "http://\uFF4C\uFF4F\uFF43\uFF41\uFF4C\uFF48\uFF4F\uFF53\uFF54/"))
+        bad(Play(url = "http://\uFF11\uFF12\uFF17.0.0.1/"))
+        bad(Play(url = "http://localhost\uFF0E/"))
     }
 
     @Test

@@ -38,13 +38,23 @@ Bibliotheken ohne `armeabi-v7a`-Variante; Layout für 960×540 dp mit Überscan-
 5. **Player:** Media3 ExoPlayer (aktuelle stabile Version nachschlagen, dazu HLS und DASH).
    HTTP über Media3-OkHttp-Datenquelle mit User-Agent aus `user-agent` und den übrigen erlaubten
    Headern, Redirects zwischen http und https erlaubt, `mimeType` aus dem Befehl als Hinweis.
-   Ein eigener OkHttp-`Dns` lehnt aufgelöste Loopback- und Any-Adressen ab (gilt auch nach
-   Weiterleitungen und für DNS-Namen, die `Validation` nicht sieht, [protocol.md](../protocol.md)). Vollbild-Activity, Bildschirm bleibt an.
+   Die tatsächliche Zieladresse jeder Verbindung wird geprüft, bevor Header gesendet werden: ein
+   OkHttp-Network-Interceptor (`chain.connection()?.route()?.socketAddress?.address`) oder eine
+   eigene `SocketFactory` lehnt Loopback-, Any- und Link-Local-Adressen sowie die eigenen
+   Schnittstellen-Adressen des TV ab. Das greift auch nach Weiterleitungen, bei IP-Adressen und
+   bei DNS-Namen, die `Validation` nicht sieht; ein `Dns` allein reicht nicht, weil OkHttp ihn für
+   IP-Adressen überspringt ([protocol.md](../protocol.md)). Mit Test (lokaler Server, der auf
+   `127.0.0.1` weiterleitet). Vollbild-Activity, Bildschirm bleibt an.
    Fernbedienung: OK bzw. Play/Pause schaltet um, links/rechts ±10 s, Zurück stoppt und schließt.
    Activity-Start aus dem Dienst braucht ab Android 10 `SYSTEM_ALERT_WINDOW` (per ADB gesetzt,
    [install.md](../install.md)); ohne die Freigabe einen klaren Hinweis auf dem Startbildschirm.
 6. **Befehle:** `CommandHandler` bildet `Play`, `Pause`, `Resume`, `Stop`, `Seek`, `SeekBy`,
-   `GetStatus` auf den Player ab. Der Server-Thread wartet mit Timeout auf den Main-Thread;
+   `GetStatus` auf den Player ab. `OpenYouTube` (Wunsch des Nutzers): eigenen Player stoppen,
+   YouTube-App öffnen (`ACTION_VIEW` auf `https://www.youtube.com/watch?v=<id>&t=<s>s`, bevorzugt
+   Paket `com.google.android.youtube.tv`, sonst ohne Paket; `<queries>` für die Paketsichtbarkeit
+   ab API 30), `Done` antworten; fehlt die App (`ActivityNotFoundException`), `Failed(UNSUPPORTED)`.
+   Der Start aus dem Dienst braucht wie der Player `SYSTEM_ALERT_WINDOW`. Mit Test in der
+   Befehls-Abbildung (Fake-Starter). Der Server-Thread wartet mit Timeout auf den Main-Thread;
    `GetStatus` liefert Zustand, Position, Dauer, Titel und bei Fehlern eine kurze Meldung.
 7. **Oberfläche (Compose, Fokus für D-Pad):** Startbildschirm mit Name, Status („Bereit“), Knopf
    „Koppeln“ → PIN groß mit Restzeit (`ReceiverEngine.openPairing`), Liste gekoppelter Geräte mit

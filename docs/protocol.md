@@ -80,7 +80,8 @@ Klartext der Befehle (Feld `type`):
 
 `youtube` öffnet das Video in der YouTube-App des Fernsehers statt im eigenen Player: YouTube
 liefert keine abspielbare Adresse, und die App kennt Anmeldung und Abo der Nutzerin. Der Sender
-erkennt YouTube-Links mit `YouTubeLinks.videoId(url)` (watch, youtu.be, shorts, embed, live). Pause,
+erkennt YouTube-Links mit `YouTubeLinks.videoId(url)` (watch, youtu.be, shorts, embed, live) und
+übernimmt die Startzeit aus `t=`/`start=` mit `YouTubeLinks.startMs(url)`. Pause,
 Spulen und Status gelten nur für den eigenen Player. Der Empfänger stoppt den eigenen Player,
 öffnet die App und antwortet `done`, fehlt die App, `failed` mit `UNSUPPORTED`.
 
@@ -94,11 +95,14 @@ Antworten: `{"type":"status","state":"PLAYING","positionMs":…,"durationMs":…
   nicht der Fernseher selbst (`localhost`, `127.0.0.0/8`, `0.0.0.0/8`, `::1`, `::`, auch als
   IPv4-gemappte IPv6-Adresse oder mit Punkt am Ende). Endet der Host auf eine Zahl, muss er eine
   IPv4-Adresse in normaler Schreibweise sein (`127.1`, `2130706433`, `0x7f.0.0.1` werden
-  abgelehnt). Im Host sind nur Buchstaben, Ziffern, `-`, `_` und `.` erlaubt (keine
-  Prozentkodierung). Adressen im Heimnetz sind erlaubt (Proxy-Modus).
+  abgelehnt). Der Host wird zuerst per IDNA nach ASCII gebracht (Umlaute → Punycode, Vollbreiten-
+  Zeichen → ASCII); danach sind nur `a-z`, `0-9`, `-`, `_` und `.` erlaubt, also auch keine
+  Prozentkodierung. Adressen im Heimnetz sind erlaubt (Proxy-Modus).
   Das ist Schutz in der Tiefe: DNS-Namen, die auf Loopback zeigen, Weiterleitungen und die eigene
-  LAN-Adresse des Fernsehers sieht diese Prüfung nicht. Der Player prüft deshalb die aufgelöste
-  Adresse beim Verbindungsaufbau ([Schritt 02](steps/02-receiver.md)).
+  LAN-Adresse des Fernsehers sieht diese Prüfung nicht. Der Player prüft deshalb die tatsächliche
+  Zieladresse jeder Verbindung, bevor er Header sendet, auch nach Weiterleitungen und bei
+  IP-Adressen ([Schritt 02](steps/02-receiver.md)). Ein OkHttp-`Dns` allein reicht nicht, weil
+  OkHttp ihn für IP-Adressen nicht fragt.
 - `headers`: nur `Referer`, `Origin`, `Cookie`, `User-Agent`, `Accept`, `Accept-Language`, ohne
   Zeilenumbrüche, je Wert höchstens 8192 Zeichen, zusammen höchstens 16384, keine Doppelten.
 - `mimeType` als Medientyp, `title` höchstens 300 Zeichen ohne Steuerzeichen, Positionen 0 bis 30
