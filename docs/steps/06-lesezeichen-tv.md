@@ -24,8 +24,9 @@ Protokoll gibt es nicht.
 - `HttpServer` allgemein: Anfrage mit Kopfzeilen, Query und Client-Adresse (`RawRequest`), Antwort
   mit Inhaltstyp und Kopfzeilen (`RawResponse`). Das Protokoll läuft unverändert darüber.
 - Speicher `FileBookmarkBook` (`noBackupFilesDir/bookmarks.json`, atomar, `revision` zählt hoch);
-  Regeln und Grenzen aus `protocol` (60 Einträge, URL ≤ 2048 Zeichen, 40 KiB, gleiche URL ersetzt
-  und behält Platz und ID).
+  Regeln, Grenzen und Änderungen aus `Bookmarks` in `protocol` (60 Einträge, URL ≤ 2048 Zeichen,
+  Titel ≤ 100, 40 KiB, doppelte URL abgelehnt; anfangs war „gleiche URL ersetzt den Titel“
+  geplant, Schritt 05 hat sich für Ablehnen entschieden).
 - Befehl `bookmarks` im Handler, ohne Main-Thread.
 - Webseite `BookmarkSite` auf eigenem Port 47611 (sonst ein freier), reines HTML mit Formularen:
   Anmelden, Liste ansehen, hinzufügen, umbenennen, verschieben, löschen, abmelden.

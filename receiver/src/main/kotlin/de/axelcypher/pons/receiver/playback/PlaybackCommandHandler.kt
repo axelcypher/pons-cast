@@ -1,5 +1,6 @@
 package de.axelcypher.pons.receiver.playback
 
+import de.axelcypher.pons.protocol.Bookmarks
 import de.axelcypher.pons.protocol.Command
 import de.axelcypher.pons.protocol.CommandHandler
 import de.axelcypher.pons.protocol.Done
@@ -53,16 +54,18 @@ interface MainThread {
  * Bildet die geprüften Befehle der Engine auf den Player ab (`CommandHandler` des Protokolls).
  * Läuft in den Server-Threads und wartet mit Timeout auf den Main-Thread, weil ExoPlayer nur dort
  * bedient werden darf. Steuerbefehle antworten mit dem neuen [Status], damit der Sender sofort den
- * Zustand kennt; ohne geladenes Video ändern sie nichts und liefern IDLE.
+ * Zustand kennt; ohne geladenes Video ändern sie nichts und liefern IDLE. `bookmarks` beantwortet
+ * [bookmarks] direkt im Server-Thread (die Liste am Fernseher, `FileBookmarkBook.snapshot`).
  */
 class PlaybackCommandHandler(
     private val player: PlaybackControl,
     private val mainThread: MainThread,
+    private val bookmarks: () -> Bookmarks,
     private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
 ) : CommandHandler {
     override fun handle(sender: PairedSender, command: Command): Reply {
         // Lesezeichen brauchen den Player nicht und sollen nicht auf den Hauptthread warten.
-        if (command == GetBookmarks) return NO_BOOKMARKS
+        if (command == GetBookmarks) return bookmarks()
         return try {
             mainThread.call(timeoutMs) { execute(command) }
         } catch (_: TimeoutException) {
@@ -85,7 +88,7 @@ class PlaybackCommandHandler(
             GetStatus -> player.status()
             // Erledigt die Engine selbst, bevor sie den Handler ruft.
             Forget -> Done
-            GetBookmarks -> NO_BOOKMARKS
+            GetBookmarks -> bookmarks()
         }
 
     private inline fun whenLoaded(action: (Status) -> Unit): Status {
@@ -97,9 +100,6 @@ class PlaybackCommandHandler(
 
     companion object {
         const val DEFAULT_TIMEOUT_MS: Long = 5_000
-
-        // Die Liste am Fernseher kommt mit Schritt 06; bis dahin zeigen Sender nur ihre eigenen.
-        private val NO_BOOKMARKS = Failed(ErrorCode.UNSUPPORTED, "Lesezeichen kennt dieser Fernseher noch nicht")
     }
 }
 

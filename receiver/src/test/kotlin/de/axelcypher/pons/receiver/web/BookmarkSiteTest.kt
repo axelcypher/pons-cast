@@ -2,6 +2,7 @@ package de.axelcypher.pons.receiver.web
 
 import de.axelcypher.pons.protocol.ErrorCode
 import de.axelcypher.pons.protocol.ProtocolException
+import de.axelcypher.pons.protocol.SharedBookmark
 import de.axelcypher.pons.receiver.server.RawRequest
 import de.axelcypher.pons.receiver.server.RawResponse
 import java.net.InetAddress
@@ -15,9 +16,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BookmarkSiteTest {
-    /** Einfache Liste mit den Grenzen der Seite (60, Titel/Adresse Pflicht). */
+    /** Einfache Liste mit kleiner Grenze (3); die echten Regeln prüft `FileBookmarkBookTest`. */
     private class FakeBook : BookmarkBook {
-        val rows = mutableListOf<BookmarkRow>()
+        val rows = mutableListOf<SharedBookmark>()
         private var next = 0
         override val limit = 3
 
@@ -26,7 +27,7 @@ class BookmarkSiteTest {
         override fun add(title: String, url: String) {
             if (!url.startsWith("http://") && !url.startsWith("https://")) throw ProtocolException(ErrorCode.BAD_REQUEST, "Nur http- und https-Adressen")
             if (rows.size >= limit) throw ProtocolException(ErrorCode.BAD_REQUEST, "Lesezeichen-Liste ist voll")
-            rows += BookmarkRow("id${next++}", title, url)
+            rows += SharedBookmark("id${next++}", title, url)
         }
 
         override fun rename(id: String, title: String) {
@@ -273,7 +274,7 @@ class BookmarkSiteServerTest {
     fun `über echten Socket - Kopfzeilen, Cookies und Weiterleitung`() {
         val book = object : BookmarkBook {
             override val limit = 60
-            override fun list() = emptyList<BookmarkRow>()
+            override fun list() = emptyList<SharedBookmark>()
             override fun add(title: String, url: String) = Unit
             override fun rename(id: String, title: String) = Unit
             override fun remove(id: String) = Unit

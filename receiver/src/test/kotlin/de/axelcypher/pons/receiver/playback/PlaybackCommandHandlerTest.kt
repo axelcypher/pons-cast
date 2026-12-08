@@ -1,5 +1,6 @@
 package de.axelcypher.pons.receiver.playback
 
+import de.axelcypher.pons.protocol.Bookmarks
 import de.axelcypher.pons.protocol.Done
 import de.axelcypher.pons.protocol.ErrorCode
 import de.axelcypher.pons.protocol.Failed
@@ -14,6 +15,7 @@ import de.axelcypher.pons.protocol.PlaybackState
 import de.axelcypher.pons.protocol.Resume
 import de.axelcypher.pons.protocol.Seek
 import de.axelcypher.pons.protocol.SeekBy
+import de.axelcypher.pons.protocol.SharedBookmark
 import de.axelcypher.pons.protocol.Status
 import de.axelcypher.pons.protocol.Stop
 import java.util.concurrent.TimeoutException
@@ -23,7 +25,8 @@ import org.junit.Test
 
 class PlaybackCommandHandlerTest {
     private val player = FakePlayback()
-    private val handler = PlaybackCommandHandler(player, DirectMainThread)
+    private val list = Bookmarks(3, listOf(SharedBookmark("bookmark-id-0001", "Nachrichten", "https://news.example.org/")))
+    private val handler = PlaybackCommandHandler(player, DirectMainThread, bookmarks = { list })
     private val sender = PairedSender("s".repeat(22), "Tablet", ByteArray(32), 0)
 
     private fun send(command: de.axelcypher.pons.protocol.Command) = handler.handle(sender, command)
@@ -97,11 +100,12 @@ class PlaybackCommandHandlerTest {
         val stuck = object : MainThread {
             override fun <T> call(timeoutMs: Long, block: () -> T): T = throw TimeoutException()
         }
-        val reply = PlaybackCommandHandler(player, stuck).handle(sender, Pause) as Failed
+        val stuckHandler = PlaybackCommandHandler(player, stuck, bookmarks = { list })
+        val reply = stuckHandler.handle(sender, Pause) as Failed
         assertEquals(ErrorCode.INTERNAL, reply.code)
         assertTrue(reply.message.contains("reagiert"))
-        // Lesezeichen warten nicht auf den Main-Thread; bis Schritt 06 gibt es sie nicht.
-        val bookmarks = PlaybackCommandHandler(player, stuck).handle(sender, GetBookmarks) as Failed
-        assertEquals(ErrorCode.UNSUPPORTED, bookmarks.code)
+        // Lesezeichen warten nicht auf den Main-Thread.
+        assertEquals(list, stuckHandler.handle(sender, GetBookmarks))
+        assertTrue(player.calls.isEmpty())
     }
 }

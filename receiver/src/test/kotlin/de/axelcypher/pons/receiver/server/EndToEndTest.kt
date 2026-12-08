@@ -1,6 +1,8 @@
 package de.axelcypher.pons.receiver.server
 
+import de.axelcypher.pons.protocol.Bookmarks
 import de.axelcypher.pons.protocol.ErrorCode
+import de.axelcypher.pons.protocol.GetBookmarks
 import de.axelcypher.pons.protocol.GetStatus
 import de.axelcypher.pons.protocol.HttpRequest
 import de.axelcypher.pons.protocol.HttpResponse
@@ -19,9 +21,12 @@ import de.axelcypher.pons.protocol.Transport
 import de.axelcypher.pons.receiver.playback.DirectMainThread
 import de.axelcypher.pons.receiver.playback.FakePlayback
 import de.axelcypher.pons.receiver.playback.PlaybackCommandHandler
+import de.axelcypher.pons.receiver.store.FileBookmarkBook
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
+import java.nio.file.Files
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import org.junit.After
@@ -49,10 +54,12 @@ class EndToEndTest {
     private val random = SecureRandom()
     private val store = MemoryStore()
     private val player = FakePlayback()
+    private val dir: File = Files.createTempDirectory("pons-e2e").toFile()
+    private val book = FileBookmarkBook(File(dir, "bookmarks.json"))
     private val engine = ReceiverEngine(
         ReceiverIdentity(Ids.generate(random), "Fernseher", "0.1.0 (build 1)"),
         store,
-        PlaybackCommandHandler(player, DirectMainThread),
+        PlaybackCommandHandler(player, DirectMainThread, book::snapshot),
     )
     private val server = HttpServer(engine::handle, HttpServer.Config(port = 0, bindAddress = InetAddress.getLoopbackAddress()))
         .also { it.start() }
@@ -78,6 +85,22 @@ class EndToEndTest {
     @After
     fun tearDown() {
         server.close()
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun `Lesezeichen des Fernsehers über HTTP holen`() {
+        val pin = engine.openPairing()
+        val receiver = sender.confirmPairing(sender.startPairing(), pin)
+        assertEquals(Bookmarks.EMPTY, sender.send(receiver, GetBookmarks))
+
+        book.add("Nachrichten", "https://news.example.org/")
+        book.add("", "https://www.wetter.example.org/")
+        val list = sender.send(receiver, GetBookmarks) as Bookmarks
+        assertEquals(2L, list.revision)
+        assertEquals(listOf("Nachrichten", "wetter.example.org"), list.usableItems().map { it.title })
+        assertEquals(book.snapshot(), list)
+        assertTrue(player.calls.isEmpty())
     }
 
     @Test

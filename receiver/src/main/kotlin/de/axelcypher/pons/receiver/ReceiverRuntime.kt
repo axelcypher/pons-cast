@@ -109,7 +109,7 @@ class ReceiverRuntime(private val app: Application) {
     private val webCodeFlow = MutableStateFlow(settings.webCode)
     val webCode: StateFlow<String> = webCodeFlow.asStateFlow()
 
-    private val handler = PlaybackCommandHandler(playback, LooperMainThread())
+    private val handler = PlaybackCommandHandler(playback, LooperMainThread(), bookmarks::snapshot)
     private val nsd = NsdAdvertiser(app) { name -> updateVisible(name) }
 
     @Volatile private var engine = newEngine()

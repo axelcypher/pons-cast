@@ -79,11 +79,16 @@ sonst ein freier); der Startbildschirm zeigt Adresse(n) und Zugangscode.
 - **Ausgabe:** alles durch `Pages.esc`, CSP `default-src 'none'; style-src 'self'; form-action 'self';
   frame-ancestors 'none'; base-uri 'none'`, dazu `X-Frame-Options: DENY`, `nosniff`,
   `Referrer-Policy: no-referrer`, `Cache-Control: no-store`.
-- **Liste (`FileBookmarkBook`):** `noBackupFilesDir/bookmarks.json`, atomar geschrieben, `revision`
-  zählt bei jeder Änderung. Höchstens 60 Einträge, URL ≤ 2048 Zeichen und nach
-  `Validation.requireUrl`, Titel ≤ 300 Zeichen ohne Steuerzeichen, Datei ≤ 40 KiB (die Antwort an
-  die Sender bleibt so unter `MAX_BODY_BYTES`). Gleiche URL ersetzt den Titel und behält Platz und
-  ID. Kaputte Datei → `bookmarks.json.bad`, nicht lesbare wird nicht überschrieben.
+- **Liste (`FileBookmarkBook`):** `noBackupFilesDir/bookmarks.json` (`version`, `revision`,
+  `items`), atomar geschrieben. Regeln und Änderungen kommen aus `Bookmarks` in `protocol`
+  (höchstens 60 Einträge, URL ≤ 2048 Zeichen ohne Zugangsdaten und nach `Validation.requireUrl`,
+  Titel bereinigt und auf 100 Zeichen gekürzt, leerer Titel → Host der Adresse, doppelte URL wird
+  abgelehnt, JSON ≤ 40 KiB, damit die Antwort an die Sender unter `MAX_BODY_BYTES` bleibt). Beim
+  Laden prüft `Bookmarks.requireValid`; kaputte oder regelwidrige Datei → `bookmarks.json.bad`.
+  Eine nicht lesbare Datei oder eine aus einer neueren Version bleibt unangetastet, Änderungen
+  scheitern dann mit Meldung. Verschieben am Rand schreibt nicht.
+- **Befehl `bookmarks`:** `PlaybackCommandHandler` beantwortet `GetBookmarks` mit
+  `FileBookmarkBook.snapshot()` direkt im Server-Thread, ohne auf den Main-Thread zu warten.
 
 ## Auffinden (NSD)
 

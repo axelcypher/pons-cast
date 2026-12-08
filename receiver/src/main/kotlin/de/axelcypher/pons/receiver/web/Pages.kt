@@ -1,5 +1,8 @@
 package de.axelcypher.pons.receiver.web
 
+import de.axelcypher.pons.protocol.Bookmarks
+import de.axelcypher.pons.protocol.SharedBookmark
+
 /** HTML der Lesezeichen-Seite. Jeder eingesetzte Text läuft durch [esc]; keine Skripte, kein Inline-Stil. */
 internal object Pages {
     /** Escaped für Text und Attributwerte in doppelten oder einfachen Anführungszeichen. */
@@ -56,7 +59,7 @@ internal object Pages {
             """.trimMargin(),
         )
 
-    fun list(rows: List<BookmarkRow>, limit: Int, csrf: String, notice: Notice?): String {
+    fun list(rows: List<SharedBookmark>, limit: Int, csrf: String, notice: Notice?): String {
         val token = """<input type="hidden" name="csrf" value="${esc(csrf)}">"""
         val items = rows.mapIndexed { index, row ->
             val id = """<input type="hidden" name="id" value="${esc(row.id)}">"""
@@ -71,7 +74,7 @@ internal object Pages {
             |<a href="${esc(row.url)}" rel="noreferrer noopener" target="_blank">${esc(row.title)}</a>
             |<span class="url">${esc(row.url)}</span>
             |<div class="actions">
-            |<form method="post" action="/rename" class="rename">$token$id<input name="title" value="${esc(row.title)}" maxlength="300" required aria-label="Neuer Titel"><button type="submit">Umbenennen</button></form>
+            |<form method="post" action="/rename" class="rename">$token$id<input name="title" value="${esc(row.title)}" maxlength="${Bookmarks.MAX_TITLE_LENGTH}" required aria-label="Neuer Titel"><button type="submit">Umbenennen</button></form>
             |$up$down
             |<form method="post" action="/remove">$token$id<button type="submit" class="danger">Löschen</button></form>
             |</div>
@@ -90,10 +93,10 @@ internal object Pages {
             |${notice(notice)}
             |<form method="post" action="/add" class="card add">
             |$token
-            |<label for="title">Titel</label>
-            |<input id="title" name="title" maxlength="300" required${if (full) " disabled" else ""}>
+            |<label for="title">Titel (leer: Name der Seite aus der Adresse)</label>
+            |<input id="title" name="title" maxlength="${Bookmarks.MAX_TITLE_LENGTH}"${if (full) " disabled" else ""}>
             |<label for="url">Adresse</label>
-            |<input id="url" name="url" type="url" maxlength="2048" placeholder="https://" required${if (full) " disabled" else ""}>
+            |<input id="url" name="url" type="url" maxlength="${Bookmarks.MAX_URL_LENGTH}" placeholder="https://" required${if (full) " disabled" else ""}>
             |<button type="submit"${if (full) " disabled" else ""}>Hinzufügen</button>
             |</form>
             |<ol class="list">
