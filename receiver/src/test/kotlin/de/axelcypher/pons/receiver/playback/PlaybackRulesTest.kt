@@ -44,6 +44,11 @@ class PlaybackRulesTest {
         assertFalse(CookieScope.allows("example.org", "badexample.org"))
         assertFalse(CookieScope.allows("example.org", "example.org.evil.example"))
         assertFalse(CookieScope.allows("", "example.org"))
+        // Nach https nie über http, umgekehrt schon.
+        assertFalse(CookieScope.allows("video.example.org", true, "video.example.org", false))
+        assertTrue(CookieScope.allows("video.example.org", true, "video.example.org", true))
+        assertTrue(CookieScope.allows("video.example.org", false, "video.example.org", true))
+        assertTrue(CookieScope.allows("video.example.org", false, "video.example.org", false))
     }
 
     @Test
@@ -158,10 +163,16 @@ class PlaybackRulesTest {
             .addInterceptor(GuardInterceptor(policy, "video.example.org", "session=1"))
             .addInterceptor(capture)
             .build()
-        for (url in listOf("https://video.example.org/a.m3u8", "https://seg.video.example.org/1.ts", "https://cdn.example.net/2.ts")) {
+        val urls = listOf(
+            "https://video.example.org/a.m3u8",
+            "https://seg.video.example.org/1.ts",
+            "https://cdn.example.net/2.ts",
+            "http://video.example.org/3.ts", // Weiterleitung auf http: Cookie bleibt weg
+        )
+        for (url in urls) {
             client.newCall(Request.Builder().url(url).header("Cookie", "eingeschleust=1").build()).execute().close()
         }
-        assertEquals(listOf("session=1", "session=1", null), capture.requests.map { it.header("Cookie") })
+        assertEquals(listOf("session=1", "session=1", null, null), capture.requests.map { it.header("Cookie") })
     }
 
     @Test

@@ -34,9 +34,12 @@ object PlayerHttp {
             .readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
             .build()
 
-    /** Client für ein Video: gleicher Verbindungs-Pool, dazu Adressprüfung und Cookie nur für [cookieHost]. */
-    fun forVideo(base: OkHttpClient, policy: AddressPolicy, cookieHost: String?, cookie: String?): OkHttpClient =
-        base.newBuilder().addNetworkInterceptor(GuardInterceptor(policy, cookieHost, cookie)).build()
+    /**
+     * Client für ein Video: gleicher Verbindungs-Pool, dazu Adressprüfung und Cookie nur für
+     * [cookieHost] (bei [cookieHttpsOnly] nur über https).
+     */
+    fun forVideo(base: OkHttpClient, policy: AddressPolicy, cookieHost: String?, cookie: String?, cookieHttpsOnly: Boolean = true): OkHttpClient =
+        base.newBuilder().addNetworkInterceptor(GuardInterceptor(policy, cookieHost, cookie, cookieHttpsOnly)).build()
 
     private const val CONNECT_TIMEOUT_S = 15L
     private const val READ_TIMEOUT_S = 20L
@@ -60,12 +63,15 @@ class GuardInterceptor(
     private val policy: AddressPolicy,
     private val cookieHost: String?,
     private val cookie: String?,
+    private val cookieHttpsOnly: Boolean = true,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val address = chain.connection()?.route()?.socketAddress?.address
         if (address != null && policy.isSelf(address)) throw IOException("Der Fernseher darf sich nicht selbst abfragen")
         val request = chain.request()
-        val scoped = cookie?.takeIf { cookieHost != null && CookieScope.allows(cookieHost, request.url.host) }
+        val scoped = cookie?.takeIf {
+            cookieHost != null && CookieScope.allows(cookieHost, cookieHttpsOnly, request.url.host, request.isHttps)
+        }
         val builder = request.newBuilder().removeHeader("Cookie")
         if (scoped != null) builder.header("Cookie", scoped)
         return chain.proceed(builder.build())

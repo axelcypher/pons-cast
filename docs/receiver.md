@@ -61,7 +61,9 @@ Port. Scheitert die Anmeldung, neuer Versuch nach 30 s. Neuer Name → neue Anme
 - `FileSenderStore`: `noBackupFilesDir/senders.json`, je Sender ID, Name, Kopplungszeit und der
   Kanalschlüssel, verpackt mit AES-256-GCM (`KeystoreKeyWrapper`, Schlüssel im Android Keystore,
   verlässt ihn nie). Schreiben atomar (temporäre Datei, `fsync`, umbenennen); scheitert es, bleibt
-  der alte Stand auch im Speicher. Lässt sich ein Schlüssel beim Laden nicht öffnen (Keystore
+  der alte Stand auch im Speicher. Ist die Datei kaputt, wird sie als `senders.json.bad`
+  beiseitegelegt; lässt sie sich gerade nicht lesen, wird bei jedem Zugriff erneut gelesen und nie
+  über sie geschrieben. Lässt sich ein Schlüssel beim Laden nicht öffnen (Keystore
   gerade nicht bereit oder gelöscht), gilt der Sender als nicht gekoppelt, der Eintrag bleibt aber
   unverändert in der Datei und in der Liste (zum Entfernen); beim nächsten Start wird erneut
   versucht, neues Koppeln mit derselben ID ersetzt ihn. Den Keystore-Schlüssel legt die App nur an,
@@ -83,14 +85,14 @@ Port. Scheitert die Anmeldung, neuer Versuch nach 30 s. Neuer Name → neue Anme
     und für HLS-Segmente) prüft die tatsächliche Zieladresse der Verbindung, bevor Header gesendet
     werden, und bricht ab, wenn sie beim Fernseher gelandet ist (IP-Adressen fragt OkHttp nicht
     beim `Dns` an). Er setzt das Cookie nur für den Host der Video-Adresse und seine
-    Subdomains. Referer, Origin, Accept, Accept-Language gehen an jede Anfrage, der User-Agent aus
+    Subdomains, und war die Video-Adresse https, nie über http. Referer, Origin, Accept, Accept-Language gehen an jede Anfrage, der User-Agent aus
     `play` (sonst `PonsCast/<Version>`).
 - `mimeType` ist ein Hinweis: HLS- und DASH-Typen werden an Media3 durchgereicht, sonst entscheidet
   Media3 nach der Endung (`.m3u8`, `.mpd`), alles andere ist progressiv (MP4, WebM …).
 - Fehler: `status` liefert `ERROR` mit kurzer Meldung; bei HTTP-Fehlern steht der Code vorn
   („HTTP 403: …“), damit der Sender den Proxy-Modus anbieten kann.
-- `youtube` (`YouTubeOpener`): eigenen Player stoppen, `https://www.youtube.com/watch?v=<id>&t=<s>s`
-  öffnen, nur mit `com.google.android.youtube.tv`, dann `com.google.android.youtube`, nie im Browser;
+- `youtube` (`YouTubeOpener`): `https://www.youtube.com/watch?v=<id>&t=<s>s` öffnen (eigenen
+  Player erst stoppen, wenn eine YouTube-App da ist), nur mit `com.google.android.youtube.tv`, dann `com.google.android.youtube`, nie im Browser;
   gibt es keine der Apps, `failed` mit `UNSUPPORTED`. `<queries>` im Manifest für die
   Paketsichtbarkeit ab Android 11. Braucht wie der Player die Overlay-Freigabe.
 - Antworten: `play` liefert den Zustand (meist `LOADING`); `pause`, `resume`, `seek`, `seek_by`,
@@ -101,7 +103,7 @@ Port. Scheitert die Anmeldung, neuer Versuch nach 30 s. Neuer Name → neue Anme
 
 ## Fernbedienung und Oberfläche
 
-- Player (`PlayerKeys`): OK, Enter, Play/Pause schaltet um; links/rechts, Spulen ±10 s; hoch/runter,
+- Player (`PlayerKeys`): OK, Enter, Play/Pause schaltet um (auch beim Laden: dann Pause); links/rechts, Spulen ±10 s; hoch/runter,
   Info zeigen die Leiste; Zurück, Stopp beenden und schließen (Zurück erst beim Loslassen, sonst
   bekommt die App darunter das Loslassen). Lautstärke, Home und Kanaltasten bleiben beim System.
   Die Leiste (Titel, Zustand, Fortschritt) steht, solange nicht abgespielt wird, und 4 s nach einer
@@ -110,8 +112,9 @@ Port. Scheitert die Anmeldung, neuer Versuch nach 30 s. Neuer Name → neue Anme
   dürfen wieder greifen), bei Weiterspielen hält er ihn wieder an.
 - `PlayerActivity` hat einen eigenen Task (`taskAffinity`), „Zurück“ führt also zur App davor.
 - Startbildschirm: Name, Status, „Koppeln“ (PIN groß mit Restzeit; schließt die Engine das
-  Fenster, zeigt der Startbildschirm 10 s lang das Ergebnis: gekoppelt mit …, zu viele falsche
-  PINs oder abgelaufen; `PairingResult`), „Name
+  Fenster, zeigt der Startbildschirm 10 s lang das Ergebnis: gekoppelt mit …, nicht geklappt
+  (meist falsche PINs; erst nach 1,5 s ohne neuen Sender, weil die Engine vor dem Speichern
+  schließt) oder abgelaufen; `PairingResult`), „Name
   ändern“, gekoppelte Geräte mit „Entfernen“, Hinweise auf fehlende Freigaben, Version
   „X.Y.Z (build N)“. Eigener `TvButton` mit deutlichem Fokusrahmen; Schrift ab 20 sp.
 

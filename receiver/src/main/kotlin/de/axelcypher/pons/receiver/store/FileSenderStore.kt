@@ -31,7 +31,9 @@ data class SenderSummary(val id: String, val name: String, val pairedAtMs: Long)
  * ([KeyWrapper]). Threadsicher; schreibt atomar (temporäre Datei, dann umbenennen). Einträge, deren
  * Schlüssel sich beim Laden nicht öffnen lässt, bleiben unverändert in der Datei und in [list]
  * (zum Entfernen), werden aber nicht als gekoppelt erkannt; nach einem Neustart wird erneut
- * versucht. Ein Sender, der mit derselben ID neu koppelt, ersetzt den Eintrag.
+ * versucht. Ein Sender, der mit derselben ID neu koppelt, ersetzt den Eintrag. Ist die Datei
+ * kaputt, wird sie als `<name>.bad` beiseitegelegt; lässt sie sich gerade nicht lesen, wird bei
+ * jedem Zugriff erneut gelesen und nie über sie geschrieben.
  */
 class FileSenderStore(private val file: File, private val wrapper: KeyWrapper) : PairedSenderStore {
     @Serializable
@@ -43,6 +45,7 @@ class FileSenderStore(private val file: File, private val wrapper: KeyWrapper) :
     private val lock = Any()
     private val senders = LinkedHashMap<String, PairedSender>()
     private val locked = LinkedHashMap<String, Entry>()
+    private var unreadable = false
     private val summaries = MutableStateFlow<List<SenderSummary>>(emptyList())
 
     /** Gekoppelte Sender für die Anzeige, neueste zuletzt. */
@@ -55,7 +58,11 @@ class FileSenderStore(private val file: File, private val wrapper: KeyWrapper) :
         }
     }
 
-    override fun find(id: String): PairedSender? = synchronized(lock) { senders[id] }
+    override fun find(id: String): PairedSender? =
+        synchronized(lock) {
+            retryLoad()
+            senders[id]
+        }
 
     override fun save(sender: PairedSender) {
         require(sender.key.size == KEY_BYTES) { "Kanalschlüssel muss $KEY_BYTES Bytes haben" }
@@ -81,6 +88,8 @@ class FileSenderStore(private val file: File, private val wrapper: KeyWrapper) :
 
     /** Ändert die Liste und speichert; scheitert das Speichern, bleibt der alte Stand (auch im Speicher). */
     private inline fun change(block: () -> Unit) {
+        retryLoad()
+        if (unreadable) throw IOException("Gekoppelte Geräte konnten nicht gelesen werden")
         val before = LinkedHashMap(senders)
         val lockedBefore = LinkedHashMap(locked)
         block()
@@ -102,15 +111,28 @@ class FileSenderStore(private val file: File, private val wrapper: KeyWrapper) :
             .sortedBy { it.pairedAtMs }
     }
 
+    private fun retryLoad() {
+        if (!unreadable) return
+        unreadable = false
+        load()
+        publish()
+    }
+
     private fun load() {
         if (!file.exists()) return
+        val text = try {
+            file.readText(Charsets.UTF_8)
+        } catch (_: IOException) {
+            unreadable = true
+            return
+        }
         val content = try {
-            Protocol.json.decodeFromString(Content.serializer(), file.readText(Charsets.UTF_8))
+            Protocol.json.decodeFromString(Content.serializer(), text)
         } catch (_: SerializationException) {
+            quarantine()
             return
         } catch (_: IllegalArgumentException) {
-            return
-        } catch (_: IOException) {
+            quarantine()
             return
         }
         for (entry in content.senders) {
@@ -121,6 +143,13 @@ class FileSenderStore(private val file: File, private val wrapper: KeyWrapper) :
             }
             if (key != null) senders[entry.id] = PairedSender(entry.id, entry.name, key, entry.pairedAtMs) else locked[entry.id] = entry
         }
+    }
+
+    /** Kaputte Datei beiseitelegen statt beim nächsten Speichern überschreiben. */
+    private fun quarantine() {
+        val bad = File(file.parentFile, "${file.name}.bad")
+        bad.delete()
+        if (!file.renameTo(bad)) unreadable = true
     }
 
     private fun persist() {

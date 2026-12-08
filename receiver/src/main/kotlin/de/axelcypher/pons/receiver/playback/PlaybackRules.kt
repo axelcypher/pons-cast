@@ -44,9 +44,13 @@ class HeaderPlan(
 
 /**
  * Cookies sind Zugangsdaten: Der Sender liest sie für die Video-Adresse aus, also bekommt sie nur
- * deren Host samt Subdomains, nicht ein CDN oder eine Weiterleitung auf einen fremden Host.
+ * deren Host samt Subdomains, nicht ein CDN oder eine Weiterleitung auf einen fremden Host. War die
+ * Video-Adresse https, geht das Cookie nie über unverschlüsseltes http (Weiterleitung https → http).
  */
 object CookieScope {
+    fun allows(originHost: String, originHttps: Boolean, requestHost: String, requestHttps: Boolean): Boolean =
+        (requestHttps || !originHttps) && allows(originHost, requestHost)
+
     fun allows(originHost: String, requestHost: String): Boolean {
         val origin = originHost.lowercase().trimEnd('.')
         val host = requestHost.lowercase().trimEnd('.')

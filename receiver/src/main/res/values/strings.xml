@@ -21,7 +21,7 @@
     <string name="pairing_title">Diese Zahl in Pons Cast am Tablet oder Handy eingeben</string>
     <string name="pairing_remaining">Gültig noch %1$s</string>
     <string name="pairing_done">Gekoppelt mit %1$s</string>
-    <string name="pairing_too_many">Zu viele falsche Zahlen eingegeben. Bitte „Koppeln“ noch einmal wählen.</string>
+    <string name="pairing_not_completed">Die Kopplung hat nicht geklappt, zum Beispiel wegen falscher Zahlen. Bitte „Koppeln“ noch einmal wählen.</string>
     <string name="pairing_expired">Die Zahl ist abgelaufen. Bitte „Koppeln“ noch einmal wählen.</string>
 
     <string name="rename_title">Name dieses Fernsehers</string>

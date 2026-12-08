@@ -43,20 +43,21 @@ data class PairingWindow(val pin: String, val expiresAtMs: Long, val openedAtMs:
 sealed interface PairingResult {
     data class Paired(val senderName: String) : PairingResult
 
-    data object TooManyAttempts : PairingResult
+    /** Vor Ablauf ohne neuen Sender geschlossen: meist zu viele falsche PINs, selten ein Speicherfehler. */
+    data object NotCompleted : PairingResult
 
     data object Expired : PairingResult
 
     companion object {
         /**
          * Ein seit dem Öffnen gekoppelter Sender heißt Erfolg; schloss die Engine vor Ablauf ohne
-         * neuen Sender, waren es zu viele falsche PINs; sonst ist die PIN abgelaufen.
+         * neuen Sender, hat es nicht geklappt; sonst ist die PIN abgelaufen.
          */
         fun of(window: PairingWindow, senders: List<SenderSummary>, nowMs: Long): PairingResult {
             val newest = senders.filter { it.pairedAtMs >= window.openedAtMs }.maxByOrNull { it.pairedAtMs }
             return when {
                 newest != null -> Paired(newest.name)
-                nowMs < window.expiresAtMs -> TooManyAttempts
+                nowMs < window.expiresAtMs -> NotCompleted
                 else -> Expired
             }
         }
@@ -99,6 +100,7 @@ class ReceiverRuntime(private val app: Application) {
     private val pairingFlow = MutableStateFlow<PairingWindow?>(null)
     val pairing: StateFlow<PairingWindow?> = pairingFlow.asStateFlow()
 
+    private var closedSeenAtMs = 0L
     private val pairingResultFlow = MutableStateFlow<PairingResult?>(null)
     val pairingResult: StateFlow<PairingResult?> = pairingResultFlow.asStateFlow()
 
@@ -148,6 +150,7 @@ class ReceiverRuntime(private val app: Application) {
 
     fun openPairing(): PairingWindow {
         pairingResultFlow.value = null
+        closedSeenAtMs = 0L
         val now = System.currentTimeMillis()
         val window = PairingWindow(engine.openPairing(), now + Protocol.PIN_LIFETIME_MS, now)
         pairingFlow.value = window
@@ -162,11 +165,20 @@ class ReceiverRuntime(private val app: Application) {
     /**
      * Fragt die Engine, ob die Kopplung noch offen ist (sie schließt nach Erfolg, Ablauf oder
      * Fehlversuchen), und merkt sich dann das Ergebnis für den Hinweis auf dem Startbildschirm.
+     * Die Engine schließt vor dem Speichern des Senders; ohne neuen Sender wird deshalb kurz
+     * gewartet ([PAIRING_SAVE_GRACE_MS]), bevor „nicht geklappt“ gilt. Nur im Main-Thread.
      */
     fun refreshPairing() {
         val window = pairingFlow.value ?: return
         if (engine.currentPin() != null) return
-        pairingResultFlow.value = PairingResult.of(window, store.list.value, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val result = PairingResult.of(window, store.list.value, now)
+        if (result == PairingResult.NotCompleted) {
+            if (closedSeenAtMs == 0L) closedSeenAtMs = now
+            if (now - closedSeenAtMs < PAIRING_SAVE_GRACE_MS) return
+        }
+        closedSeenAtMs = 0L
+        pairingResultFlow.value = result
         pairingFlow.value = null
     }
 
@@ -220,6 +232,7 @@ class ReceiverRuntime(private val app: Application) {
 
     private companion object {
         const val IDLE_POLL_MS = 5 * 60_000L
+        const val PAIRING_SAVE_GRACE_MS = 1_500L
     }
 }
 

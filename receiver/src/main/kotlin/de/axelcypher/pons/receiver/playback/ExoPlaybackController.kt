@@ -64,7 +64,8 @@ class ExoPlaybackController(
         if (!mayShowPlayer()) return Failed(ErrorCode.UNSUPPORTED, NEED_OVERLAY)
         val exo = playerFlow.value ?: createPlayer().also { playerFlow.value = it }
         val headers = HeaderPlan.from(command.headers)
-        val client = PlayerHttp.forVideo(baseClient, policy, command.url.toHttpUrlOrNull()?.host, headers.cookie)
+        val url = command.url.toHttpUrlOrNull()
+        val client = PlayerHttp.forVideo(baseClient, policy, url?.host, headers.cookie, cookieHttpsOnly = url?.isHttps != false)
         val dataSource = OkHttpDataSource.Factory(client)
             .setUserAgent(headers.userAgent ?: DEFAULT_USER_AGENT)
             .setDefaultRequestProperties(headers.common)
@@ -87,10 +88,13 @@ class ExoPlaybackController(
 
     override fun openYouTube(videoId: String, startMs: Long): Reply {
         if (!mayShowPlayer()) return Failed(ErrorCode.UNSUPPORTED, NEED_OVERLAY)
-        stop()
         return YouTubeOpener.open(videoId, startMs) { pkg, url ->
+            val intent = Intent(Intent.ACTION_VIEW, url.toUri()).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (intent.resolveActivity(context.packageManager) == null) return@open false
+            // Eigenen Player erst stoppen, wenn es eine YouTube-App gibt.
+            stop()
             try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                context.startActivity(intent)
                 true
             } catch (_: ActivityNotFoundException) {
                 false
@@ -112,9 +116,11 @@ class ExoPlaybackController(
         exo.play()
     }
 
-    /** Für die Fernbedienung: Pause, wenn es läuft, sonst weiter. */
+    /** Für die Fernbedienung: Pause, wenn es läuft oder lädt, sonst weiter. */
     fun togglePause() {
-        if (status().state == PlaybackState.PLAYING) pause() else resume()
+        val exo = playerFlow.value ?: return
+        val running = exo.playWhenReady && exo.playerError == null && exo.playbackState != Player.STATE_ENDED
+        if (running) pause() else resume()
     }
 
     override fun stop() {

@@ -2,6 +2,7 @@ package de.axelcypher.pons.receiver.store
 
 import de.axelcypher.pons.protocol.PairedSender
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -75,9 +76,31 @@ class FileSenderStoreTest {
     }
 
     @Test
-    fun `kaputte Datei ergibt eine leere Liste`() {
+    fun `kaputte Datei wird beiseitegelegt, nicht überschrieben`() {
         file.writeText("{kein json")
-        assertTrue(FileSenderStore(file, XorWrapper()).list.value.isEmpty())
+        val store = FileSenderStore(file, XorWrapper())
+        assertTrue(store.list.value.isEmpty())
+        assertEquals("{kein json", File(dir, "senders.json.bad").readText())
+        store.save(sender())
+        assertEquals("{kein json", File(dir, "senders.json.bad").readText())
+        assertEquals("Tablet", FileSenderStore(file, XorWrapper()).find("a".repeat(22))?.name)
+    }
+
+    @Test
+    fun `nicht lesbare Datei wird nie überschrieben und später erneut gelesen`() {
+        file.mkdirs() // Lesen scheitert mit IOException
+        val wrapper = XorWrapper()
+        val store = FileSenderStore(file, wrapper)
+        try {
+            store.save(sender("b".repeat(22), "Handy", 2))
+            fail("erwartet Fehler beim Speichern")
+        } catch (_: IOException) {
+            assertTrue(file.isDirectory)
+        }
+        // Datei wieder lesbar: Der nächste Zugriff liest sie und findet den alten Eintrag.
+        file.delete()
+        FileSenderStore(file, wrapper).save(sender())
+        assertEquals("Tablet", store.find("a".repeat(22))?.name)
     }
 
     @Test

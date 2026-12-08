@@ -119,21 +119,28 @@ class ReceiverSettings(context: Context) {
 /** Zählt sichtbare Aktivitäten: Ist die App vorn, darf der Dienst den Player auch ohne Overlay-Freigabe öffnen. */
 class ForegroundTracker : Application.ActivityLifecycleCallbacks {
     private var started = 0
+    private var playersStarted = 0
     private val playerVisibleFlow = MutableStateFlow(false)
 
-    /** Ob gerade der Vollbild-Player sichtbar ist. */
+    /**
+     * Ob gerade ein Vollbild-Player sichtbar ist. Gezählt, weil beim schnellen Wechsel das `onStop`
+     * der alten Player-Instanz erst nach dem `onStart` der neuen kommt.
+     */
     val playerVisible: StateFlow<Boolean> = playerVisibleFlow.asStateFlow()
 
     val inForeground: Boolean get() = started > 0
 
     override fun onActivityStarted(activity: Activity) {
         started++
-        if (activity is PlayerActivity) playerVisibleFlow.value = true
+        if (activity is PlayerActivity) playerVisibleFlow.value = ++playersStarted > 0
     }
 
     override fun onActivityStopped(activity: Activity) {
         started = (started - 1).coerceAtLeast(0)
-        if (activity is PlayerActivity) playerVisibleFlow.value = false
+        if (activity is PlayerActivity) {
+            playersStarted = (playersStarted - 1).coerceAtLeast(0)
+            playerVisibleFlow.value = playersStarted > 0
+        }
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit

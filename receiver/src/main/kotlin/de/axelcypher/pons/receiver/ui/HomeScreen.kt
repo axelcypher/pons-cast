@@ -193,7 +193,7 @@ private fun PairingNotice(result: PairingResult, onTimeout: () -> Unit) {
     }
     val text = when (result) {
         is PairingResult.Paired -> stringResource(R.string.pairing_done, result.senderName)
-        PairingResult.TooManyAttempts -> stringResource(R.string.pairing_too_many)
+        PairingResult.NotCompleted -> stringResource(R.string.pairing_not_completed)
         PairingResult.Expired -> stringResource(R.string.pairing_expired)
     }
     Text(

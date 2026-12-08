@@ -18,9 +18,9 @@ class PairingResultTest {
     }
 
     @Test
-    fun `vor Ablauf ohne neuen Sender heißt zu viele falsche PINs`() {
+    fun `vor Ablauf ohne neuen Sender hat es nicht geklappt`() {
         val senders = listOf(SenderSummary("a", "Alt", 500_000))
-        assertEquals(PairingResult.TooManyAttempts, PairingResult.of(window, senders, 1_200_000))
+        assertEquals(PairingResult.NotCompleted, PairingResult.of(window, senders, 1_200_000))
     }
 
     @Test

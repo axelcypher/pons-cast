@@ -24,7 +24,6 @@ import de.axelcypher.pons.receiver.ui.HomeActions
 import de.axelcypher.pons.receiver.ui.HomeScreen
 import de.axelcypher.pons.update.ApkInstaller
 import de.axelcypher.pons.update.InstallState
-import java.io.IOException
 import kotlinx.coroutines.launch
 
 /**
@@ -51,7 +50,8 @@ class MainActivity : ComponentActivity() {
             removeSender = { id ->
                 try {
                     runtime.store.remove(id)
-                } catch (_: IOException) {
+                } catch (_: Exception) {
+                    // Speichern oder Keystore gescheitert: Eintrag bleibt, Hinweis statt Absturz.
                     Toast.makeText(this, R.string.remove_failed, Toast.LENGTH_LONG).show()
                 }
             },
