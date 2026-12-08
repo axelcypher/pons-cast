@@ -42,6 +42,7 @@ Mängel, fehlende zugesagte Funktion), **Niedrig** (Kleinigkeiten).
 | 01-grundgeruest (`7075c07`) | 3 | 8.95 | bestanden | [01-grundgeruest-attempt-3.md](01-grundgeruest-attempt-3.md) |
 | 02-receiver (`fc9f3d2`) | 1 | 8.6 | bestanden | [02-receiver-attempt-1.md](02-receiver-attempt-1.md) |
 | 03-sender (`b63769d`) | 1 | 8.0 | bestanden (Erstfassung, ab 7) | [03-sender-attempt-1.md](03-sender-attempt-1.md) |
+| 05-lesezeichen-protokoll-und-sender (`c59ca8d`) | 1 | 9.15 | bestanden | [05-lesezeichen-protokoll-und-sender-attempt-1.md](05-lesezeichen-protokoll-und-sender-attempt-1.md) |
 
 ## Offene Punkte
 
@@ -66,3 +67,8 @@ Mängel, fehlende zugesagte Funktion), **Niedrig** (Kleinigkeiten).
   Proxys ohne Wettlauf). R1-N4: Merge-Nachricht endet mit der `Co-Authored-By`-Zeile, künftige
   Commits ebenso. Offen: Oberfläche, NSD und Dienste nur über Logik-Tests geprüft, Test auf echten
   Geräten folgt mit Schritt 04; DASH im Proxy-Modus (plan.md).
+- 05: Nach dem Review behoben (PR #8, Tests aus `review-tests/05-lesezeichen-protokoll-und-sender`
+  als `BookmarkFetchTest` übernommen, der Test zu R1-N1 umgedreht): R1-N1 (`forget` bricht die
+  laufende Abfrage ab), R1-N2 (Abbruch in `onStop`), R1-N3 (Filter für Doppelte als reine Funktion
+  `ownWithoutShared` mit Test), R1-N4 (Squash-Nachricht mit `Co-Authored-By`), R1-N5 (Importe).
+  Keine Punkte offen.

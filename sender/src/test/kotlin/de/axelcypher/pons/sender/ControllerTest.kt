@@ -1,10 +1,12 @@
 package de.axelcypher.pons.sender
 
+import de.axelcypher.pons.protocol.Bookmarks
 import de.axelcypher.pons.protocol.Command
 import de.axelcypher.pons.protocol.CommandHandler
 import de.axelcypher.pons.protocol.Done
 import de.axelcypher.pons.protocol.ErrorCode
 import de.axelcypher.pons.protocol.Failed
+import de.axelcypher.pons.protocol.GetBookmarks
 import de.axelcypher.pons.protocol.GetStatus
 import de.axelcypher.pons.protocol.Ids
 import de.axelcypher.pons.protocol.OpenYouTube
@@ -21,9 +23,11 @@ import de.axelcypher.pons.protocol.Resume
 import de.axelcypher.pons.protocol.SeekBy
 import de.axelcypher.pons.protocol.SenderClient
 import de.axelcypher.pons.protocol.SenderIdentity
+import de.axelcypher.pons.protocol.SharedBookmark
 import de.axelcypher.pons.protocol.Status
 import de.axelcypher.pons.protocol.Stop
 import de.axelcypher.pons.protocol.Transport
+import de.axelcypher.pons.sender.cast.BookmarkFetch
 import de.axelcypher.pons.sender.cast.CastController
 import de.axelcypher.pons.sender.cast.CastMode
 import de.axelcypher.pons.sender.cast.FoundReceiver
@@ -32,6 +36,7 @@ import de.axelcypher.pons.sender.cast.PairingState
 import de.axelcypher.pons.sender.cast.Problems
 import de.axelcypher.pons.sender.cast.ProxyHost
 import de.axelcypher.pons.sender.cast.ReceiverLocator
+import de.axelcypher.pons.sender.cast.RemoteState
 import de.axelcypher.pons.sender.cast.TransportFactory
 import de.axelcypher.pons.sender.proxy.ProxySource
 import java.io.IOException
@@ -381,5 +386,39 @@ class ControllerTest {
         pairing.confirm(pin)
         advanceUntilIdle()
         assertEquals(PairingState.Paired("Wohnzimmer", Problems.SAVE_FAILED), pairing.state.value)
+    }
+
+    @Test
+    fun `holt die gemeinsamen Lesezeichen leise`() = runTest {
+        val tv = Tv()
+        val list = Bookmarks(2, listOf(SharedBookmark("AAAAAAAAAAAAAAAA", "Mediathek", "https://example.org/")))
+        tv.reply = { if (it == GetBookmarks) list else Done }
+        val receiver = pair(tv)
+        val cast = controller(tv, receiver)
+        assertEquals(BookmarkFetch.Loaded(receiver.id, list), cast.fetchBookmarks())
+        assertEquals(RemoteState(), cast.state.value)
+
+        // Älterer Fernseher: UNSUPPORTED, ohne Problem in der Fernbedienung.
+        tv.reply = { Failed(ErrorCode.UNSUPPORTED, "Unbekannter oder ungültiger Befehl") }
+        assertEquals(BookmarkFetch.Unsupported(receiver.id), cast.fetchBookmarks())
+        tv.reply = { Failed(ErrorCode.INTERNAL, "kaputt") }
+        assertEquals(BookmarkFetch.Unavailable, cast.fetchBookmarks())
+        assertNull(cast.state.value.problem)
+        assertEquals(BookmarkFetch.NoReceiver, controller(tv, null).fetchBookmarks())
+    }
+
+    @Test
+    fun `Lesezeichen nach Netzfehler einmal neu gesucht, sonst still nicht erreichbar`() = runTest {
+        val tv = Tv()
+        val list = Bookmarks(1, listOf(SharedBookmark("AAAAAAAAAAAAAAAA", "Mediathek", "https://example.org/")))
+        tv.reply = { list }
+        val receiver = pair(tv)
+        val cast = controller(tv, receiver)
+        tv.failNetwork = 1
+        assertEquals(BookmarkFetch.Loaded(receiver.id, list), cast.fetchBookmarks())
+        assertEquals(1, tv.freshLocates)
+        tv.failNetwork = 2
+        assertEquals(BookmarkFetch.Unavailable, cast.fetchBookmarks())
+        assertEquals(RemoteState(), cast.state.value)
     }
 }

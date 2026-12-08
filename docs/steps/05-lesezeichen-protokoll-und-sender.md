@@ -1,6 +1,6 @@
 # 05 – Gemeinsame Lesezeichen: Protokoll und Sender
 
-Status: in Arbeit
+Status: bestanden
 Abhängig von: 03
 Komplexität: einfach
 
