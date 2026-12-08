@@ -103,6 +103,12 @@ class ProxyServer(
             } catch (_: IOException) {
                 break
             }
+            // close() schließt den lauschenden Socket verzögert, solange dieser Thread in accept()
+            // hängt; eine Verbindung, die in diesem Fenster ankommt, wird nicht mehr bedient.
+            if (closed) {
+                runCatching { socket.close() }
+                break
+            }
             if (socket.inetAddress != allowedClient) {
                 runCatching { socket.close() }
                 continue
