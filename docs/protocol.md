@@ -83,7 +83,8 @@ liefert keine abspielbare Adresse, und die App kennt Anmeldung und Abo der Nutze
 erkennt YouTube-Links mit `YouTubeLinks.videoId(url)` (watch, youtu.be, shorts, embed, live) und
 übernimmt die Startzeit aus `t=`/`start=` mit `YouTubeLinks.startMs(url)`. Pause,
 Spulen und Status gelten nur für den eigenen Player. Der Empfänger stoppt den eigenen Player,
-öffnet die App und antwortet `done`, fehlt die App, `failed` mit `UNSUPPORTED`.
+öffnet die YouTube-App (kein Browser als Ersatz) und antwortet `done`; fehlt sie, `failed` mit
+`UNSUPPORTED`.
 
 Antworten: `{"type":"status","state":"PLAYING","positionMs":…,"durationMs":…,"title":…,"message":…}`,
 `{"type":"done"}` oder `{"type":"failed","code":"…","message":"…"}`. Zustände: `IDLE`, `LOADING`,
@@ -97,7 +98,7 @@ Antworten: `{"type":"status","state":"PLAYING","positionMs":…,"durationMs":…
   IPv4-Adresse in normaler Schreibweise sein (`127.1`, `2130706433`, `0x7f.0.0.1` werden
   abgelehnt). Der Host wird zuerst per IDNA nach ASCII gebracht (Umlaute → Punycode, Vollbreiten-
   Zeichen → ASCII); danach sind nur `a-z`, `0-9`, `-`, `_` und `.` erlaubt, also auch keine
-  Prozentkodierung. Adressen im Heimnetz sind erlaubt (Proxy-Modus).
+  Prozentkodierung, und `xn--`-Labels nur, wenn sie zu echtem Unicode dekodieren. Adressen im Heimnetz sind erlaubt (Proxy-Modus).
   Das ist Schutz in der Tiefe: DNS-Namen, die auf Loopback zeigen, Weiterleitungen und die eigene
   LAN-Adresse des Fernsehers sieht diese Prüfung nicht. Der Player prüft deshalb die tatsächliche
   Zieladresse jeder Verbindung, bevor er Header sendet, auch nach Weiterleitungen und bei

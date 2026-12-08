@@ -50,9 +50,10 @@ Bibliotheken ohne `armeabi-v7a`-Variante; Layout für 960×540 dp mit Überscan-
    [install.md](../install.md)); ohne die Freigabe einen klaren Hinweis auf dem Startbildschirm.
 6. **Befehle:** `CommandHandler` bildet `Play`, `Pause`, `Resume`, `Stop`, `Seek`, `SeekBy`,
    `GetStatus` auf den Player ab. `OpenYouTube` (Wunsch des Nutzers): eigenen Player stoppen,
-   YouTube-App öffnen (`ACTION_VIEW` auf `https://www.youtube.com/watch?v=<id>&t=<s>s`, bevorzugt
-   Paket `com.google.android.youtube.tv`, sonst ohne Paket; `<queries>` für die Paketsichtbarkeit
-   ab API 30), `Done` antworten; fehlt die App (`ActivityNotFoundException`), `Failed(UNSUPPORTED)`.
+   YouTube-App öffnen (`ACTION_VIEW` auf `https://www.youtube.com/watch?v=<id>`, bei `startMs > 0`
+   mit `&t=<s>s`; nur die Pakete `com.google.android.youtube.tv`, dann `com.google.android.youtube`,
+   kein Browser als Ersatz; `<queries>` für die Paketsichtbarkeit ab API 30), `Done` antworten;
+   ist keins installiert, `Failed(UNSUPPORTED)`.
    Der Start aus dem Dienst braucht wie der Player `SYSTEM_ALERT_WINDOW`. Mit Test in der
    Befehls-Abbildung (Fake-Starter). Der Server-Thread wartet mit Timeout auf den Main-Thread;
    `GetStatus` liefert Zustand, Position, Dauer, Titel und bei Fehlern eine kurze Meldung.

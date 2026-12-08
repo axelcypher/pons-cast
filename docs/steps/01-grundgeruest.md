@@ -1,6 +1,6 @@
 # 01 – Grundgerüst, Protokoll, Update, CI
 
-Status: Review
+Status: bestanden (Review Versuch 3, 8.95)
 Abhängig von: keine
 Komplexität: komplex
 

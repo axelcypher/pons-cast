@@ -111,8 +111,16 @@ public object Validation {
         if (!ascii.all { it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' || it == '.' }) {
             bad("url hat unzulässige Zeichen im Host")
         }
+        // Ein xn--Label, das nicht zu echtem Unicode dekodiert, lesen Bibliotheken nach UTS 46
+        // unterschiedlich (xn--localhost- → localhost); solche Labels sind nie echte Domains.
+        if (ascii.split('.').any { it.startsWith("xn--") && !decodesToUnicode(it) }) {
+            bad("url hat ein ungültiges xn--Label im Host")
+        }
         return ascii
     }
+
+    private fun decodesToUnicode(label: String): Boolean =
+        runCatching { IDN.toUnicode(label, 0) }.getOrNull()?.let { decoded -> decoded.any { it.code > 0x7f } } == true
 
     /** Host aus der URL; `java.net.URI` liefert für Namen mit `_` oder Umlauten keinen, dann aus der Autorität. */
     private fun hostOf(uri: URI): String? {

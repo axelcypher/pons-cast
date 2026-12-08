@@ -38,7 +38,11 @@ Mängel, fehlende zugesagte Funktion), **Niedrig** (Kleinigkeiten).
 |-------|---------|------|----------|---------|
 | 01-grundgeruest (`a8bce7b`) | 1 | 8.2 | nicht bestanden | [01-grundgeruest-attempt-1.md](01-grundgeruest-attempt-1.md) |
 | 01-grundgeruest (`5742686`) | 2 | 8.4 | nicht bestanden | [01-grundgeruest-attempt-2.md](01-grundgeruest-attempt-2.md) |
+| 01-grundgeruest (`7075c07`) | 3 | 8.95 | bestanden | [01-grundgeruest-attempt-3.md](01-grundgeruest-attempt-3.md) |
 
 ## Offene Punkte
 
-Keine.
+- 01 (R1-N3 Teil 2, Niedrig): Android-Seite von `update` (`ApkVerifier`, `ApkInstaller`,
+  `InstallResultReceiver`, `Updater`) ohne Tests; mit Schritt 02 nachziehen (Robolectric oder
+  dünne Abstraktion über `PackageManager`).
+- R3-N1 und R3-N2 aus Versuch 3 sind nach dem Review behoben (`xn--`-Labels, nur YouTube-Pakete).
