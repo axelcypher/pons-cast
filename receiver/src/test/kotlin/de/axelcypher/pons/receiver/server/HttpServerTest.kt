@@ -1,5 +1,6 @@
 package de.axelcypher.pons.receiver.server
 
+import de.axelcypher.pons.protocol.ErrorCode
 import de.axelcypher.pons.protocol.HttpRequest
 import de.axelcypher.pons.protocol.HttpResponse
 import java.io.ByteArrayInputStream
@@ -158,6 +159,23 @@ class HttpServerTest {
         assertEquals("HTTP/1.1 500 Internal Server Error", status)
         assertTrue(body.contains("INTERNAL"))
         assertTrue("keine Details nach außen", !body.contains("kaputt"))
+    }
+
+    @Test
+    fun `ungültige Kopfzeile ergibt 500 statt den Thread zu beenden`() {
+        server.close()
+        val bad = object : RawHandler {
+            override fun handle(request: RawRequest) = RawResponse(200, ByteArray(0), headers = listOf("Location" to "/\r\nSet-Cookie: x=y"))
+
+            override fun error(code: ErrorCode, message: String) = RawResponse(code.httpStatus, message.toByteArray())
+        }
+        assertTrue(!RawResponse(200, ByteArray(0), headers = listOf("A:B" to "c")).headersValid())
+        server = HttpServer(bad, config()).also { it.start() }
+        repeat(2) {
+            val (status, body) = exchange("GET / HTTP/1.1\r\n\r\n")
+            assertEquals("HTTP/1.1 500 Internal Server Error", status)
+            assertTrue(!body.contains("Set-Cookie"))
+        }
     }
 
     @Test

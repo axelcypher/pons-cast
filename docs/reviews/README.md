@@ -43,6 +43,7 @@ Mängel, fehlende zugesagte Funktion), **Niedrig** (Kleinigkeiten).
 | 02-receiver (`fc9f3d2`) | 1 | 8.6 | bestanden | [02-receiver-attempt-1.md](02-receiver-attempt-1.md) |
 | 03-sender (`b63769d`) | 1 | 8.0 | bestanden (Erstfassung, ab 7) | [03-sender-attempt-1.md](03-sender-attempt-1.md) |
 | 05-lesezeichen-protokoll-und-sender (`c59ca8d`) | 1 | 9.15 | bestanden | [05-lesezeichen-protokoll-und-sender-attempt-1.md](05-lesezeichen-protokoll-und-sender-attempt-1.md) |
+| 06-lesezeichen-tv (`15e6fd1`) | 1 | 9.0 | bestanden | [06-lesezeichen-tv-attempt-1.md](06-lesezeichen-tv-attempt-1.md) |
 
 ## Offene Punkte
 
@@ -72,3 +73,7 @@ Mängel, fehlende zugesagte Funktion), **Niedrig** (Kleinigkeiten).
   laufende Abfrage ab), R1-N2 (Abbruch in `onStop`), R1-N3 (Filter für Doppelte als reine Funktion
   `ownWithoutShared` mit Test), R1-N4 (Squash-Nachricht mit `Co-Authored-By`), R1-N5 (Importe).
   Keine Punkte offen.
+- 06: Nach dem Review behoben (PR #7, Tests aus `review-tests/06-lesezeichen-tv-attempt-1` als
+  `AccessTest` übernommen, der Test zu R1-N1 umgedreht): R1-N1 (Sperre dauert immer volle
+  15 Minuten), R1-N2 (Tests für Höchstalter und Höchstzahl der Sitzungen), R1-N3
+  (CHANGELOG-Eintrag), R1-N4 (Adressen des Fernsehers im Hintergrund abfragen). Keine Punkte offen.

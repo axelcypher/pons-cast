@@ -9,7 +9,9 @@ Keine nativen Bibliotheken: Media3 und OkHttp sind reines Java/Kotlin, die APK l
 
 | Teil | Datei | Android nötig | Aufgabe |
 | --- | --- | --- | --- |
-| `HttpServer` | `server/HttpServer.kt` | nein | HTTP/1.1 auf `ServerSocket`, reicht Anfragen an `ReceiverEngine.handle` |
+| `HttpServer` | `server/HttpServer.kt` | nein | HTTP/1.1 auf `ServerSocket`; `RawHandler` mit Kopfzeilen und Client-Adresse, für das Protokoll `ProtocolSite` → `ReceiverEngine.handle` |
+| `BookmarkSite` | `web/BookmarkSite.kt`, `web/Pages.kt`, `web/Access.kt`, `web/Forms.kt` | nein | Lesezeichen-Seite: Anmeldung, Sitzungen, Sperre, CSRF, HTML |
+| `FileBookmarkBook` | `store/FileBookmarkBook.kt` | nein | Lesezeichen als JSON-Datei mit `revision` |
 | `PlaybackCommandHandler` | `playback/PlaybackCommandHandler.kt` | nein | `CommandHandler` des Protokolls → `PlaybackControl`, wartet mit Timeout auf den Main-Thread |
 | Regeln | `playback/PlaybackRules.kt`, `Naming.kt` | nein | Header-Aufteilung, Cookie-Bereich, MIME-Hinweis, Zustände, Fehlermeldungen, Adresssperre, Update-Regel, Namen |
 | `FileSenderStore` | `store/FileSenderStore.kt` | nein | `PairedSenderStore` als JSON-Datei, Schlüssel über `KeyWrapper` verpackt |
@@ -46,6 +48,55 @@ Keine nativen Bibliotheken: Media3 und OkHttp sind reines Java/Kotlin, die APK l
   sofort 429 `TOO_MANY_ATTEMPTS`). Fehler kommen im
   `ErrorBody`-Format des Protokolls; Ausnahmen im Handler werden 500 ohne Details.
 - Der Pfad wird ohne Query an die Engine gereicht.
+- Derselbe Server bedient die Lesezeichen-Seite (eigene Instanz, eigener Port, höchstens 6
+  Verbindungen); dort sind Fehlerantworten Klartext statt `ErrorBody`.
+
+## Lesezeichen-Seite (`BookmarkSite`)
+
+Gemeinsame Lesezeichen für Tablet und Handy, gepflegt im Browser am PC oder Handy, im Heimnetz und
+über das VPN (Entscheidung des Auftraggebers vom 08.12.2026). Port 47611 (`ReceiverRuntime.WEB_PORT`,
+sonst ein freier); der Startbildschirm zeigt Adresse(n) und Zugangscode.
+
+- **Seiten:** `GET /` (Anmeldung oder Liste), `GET /style.css`, `POST /login`, `/logout`, `/add`,
+  `/rename`, `/remove`, `/move`. Reines HTML mit Formularen, nach jedem POST Weiterleitung (303)
+  auf `/` mit einmaligem Hinweis.
+- **Wer:** nur Clients aus privaten IPv4-Bereichen, 100.64.0.0/10 (manche VPNs), IPv6 ULA,
+  Link-Local und Loopback (`adb forward`), alle anderen bekommen 403 (`ClientPolicy`). Dazu muss
+  `Host` eine IP-Adresse oder `localhost` sein (`HostPolicy`, gegen DNS-Rebinding: eine fremde
+  Seite, deren Name auf den Fernseher umgebogen wird, bekommt 403). Aufruf also über die Adresse,
+  die der Fernseher anzeigt, nicht über einen Namen aus dem Router.
+- **Anmeldung:** eigener Zugangscode (`AccessCodes`, 10 Zeichen aus 31 ohne Verwechsler, knapp 50 Bit,
+  nicht die Kopplungs-PIN), in `ReceiverSettings` gespeichert (kein Backup), am TV angezeigt;
+  „Neuer Code“ erzeugt einen neuen und meldet alle ab. Eingabe ohne Rücksicht auf Groß-/Kleinschreibung
+  und Bindestriche, Vergleich in konstanter Zeit. Das Formular trägt ein Token, das als Cookie
+  `pc_login` gegengeprüft wird (ein vorhandenes gültiges Cookie wird weiterverwendet, damit ein
+  zweiter Tab das offene Formular nicht ungültig macht). Sperrprüfung, Codevergleich, Zählen und
+  Anlegen der Sitzung laufen unter einer Sperre; „Neuer Code“ (`BookmarkSite.changeCode`) nimmt
+  dieselbe, damit nach dem Wechsel keine Sitzung mit dem alten Code übrig bleibt.
+- **Bremse (`LoginThrottle`):** 5 Fehlversuche je Adresse in 15 Minuten sperren diese Adresse ab dem
+  fünften volle 15 Minuten, 20 Fehlversuche aller Adressen sperren alle für 15 Minuten (gegen Versuche von vielen
+  Adressen; in Kauf genommen, dass dann auch berechtigte Anmeldungen warten müssen).
+- **Sitzung (`Sessions`):** Cookie `pc_session` (128 Bit, `HttpOnly`, `SameSite=Strict`, ohne
+  `Secure`, weil HTTP), nur im Speicher, abgelaufen nach 30 Minuten ohne Anfrage oder nach 8 Stunden,
+  höchstens 16 gleichzeitig. Ein Neustart der App meldet alle ab.
+- **Änderungen:** jedes Formular trägt das CSRF-Token der Sitzung; POST nur mit
+  `application/x-www-form-urlencoded`, ohne fremde `Origin` (muss `http://<Host>` sein) und ohne
+  `Sec-Fetch-Site: cross-site/same-site`. Ohne gültige Sitzung oder Token ändert sich nichts.
+- **Ausgabe:** alles durch `Pages.esc`, CSP `default-src 'none'; style-src 'self'; form-action 'self';
+  frame-ancestors 'none'; base-uri 'none'`, dazu `X-Frame-Options: DENY`, `nosniff`,
+  `Referrer-Policy: same-origin`, `Cache-Control: no-store`. Nicht `no-referrer`: dann schicken
+  Browser bei Formularen `Origin: null`. `Origin: null` gilt nur zusammen mit
+  `Sec-Fetch-Site: same-origin`. Antworten mit ungültigen Kopfzeilen ersetzt der Server durch 500.
+- **Liste (`FileBookmarkBook`):** `noBackupFilesDir/bookmarks.json` (`version`, `revision`,
+  `items`), atomar geschrieben. Regeln und Änderungen kommen aus `Bookmarks` in `protocol`
+  (höchstens 60 Einträge, URL ≤ 2048 Zeichen ohne Zugangsdaten und nach `Validation.requireUrl`,
+  Titel bereinigt und auf 100 Zeichen gekürzt, leerer Titel → Host der Adresse, doppelte URL wird
+  abgelehnt, JSON ≤ 40 KiB, damit die Antwort an die Sender unter `MAX_BODY_BYTES` bleibt). Beim
+  Laden prüft `Bookmarks.requireValid`; kaputte oder regelwidrige Datei → `bookmarks.json.bad`.
+  Eine nicht lesbare Datei oder eine aus einer neueren Version bleibt unangetastet, Änderungen
+  scheitern dann mit Meldung. Verschieben am Rand schreibt nicht.
+- **Befehl `bookmarks`:** `PlaybackCommandHandler` beantwortet `GetBookmarks` mit
+  `FileBookmarkBook.snapshot()` direkt im Server-Thread, ohne auf den Main-Thread zu warten.
 
 ## Auffinden (NSD)
 
@@ -116,7 +167,8 @@ Port. Scheitert die Anmeldung, neuer Versuch nach 30 s. Neuer Name → neue Anme
   (meist falsche PINs; erst nach 1,5 s ohne neuen Sender, weil die Engine vor dem Speichern
   schließt) oder abgelaufen; `PairingResult`), „Name
   ändern“, gekoppelte Geräte mit „Entfernen“, Hinweise auf fehlende Freigaben, Version
-  „X.Y.Z (build N)“. Eigener `TvButton` mit deutlichem Fokusrahmen; Schrift ab 20 sp.
+  „X.Y.Z (build N)“, rechts oben Adresse und Code der Lesezeichen-Seite mit „Neuer Code“. Eigener
+  `TvButton` mit deutlichem Fokusrahmen; Schrift ab 20 sp.
 
 ## Berechtigungen
 

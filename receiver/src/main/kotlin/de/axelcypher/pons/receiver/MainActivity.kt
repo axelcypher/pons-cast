@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
                 open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
             },
             openInstallSettings = { open(ApkInstaller.permissionSettingsIntent(this)) },
+            regenerateWebCode = { runtime.regenerateWebCode() },
         )
         setContent { PonsTheme { HomeScreen(runtime, hints, actions) } }
         // Braucht ein Update eine Bestätigung, zeigt Android den Dialog nur aus dem Vordergrund.

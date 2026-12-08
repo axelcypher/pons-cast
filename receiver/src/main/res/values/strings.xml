@@ -24,6 +24,12 @@
     <string name="pairing_not_completed">Die Kopplung hat nicht geklappt, zum Beispiel wegen falscher Zahlen. Bitte „Koppeln“ noch einmal wählen.</string>
     <string name="pairing_expired">Die Zahl ist abgelaufen. Bitte „Koppeln“ noch einmal wählen.</string>
 
+    <string name="web_title">Lesezeichen für Tablet und Handy (%1$d): am PC oder Handy pflegen unter</string>
+    <string name="web_code">Code: %1$s</string>
+    <string name="web_new_code">Neuer Code</string>
+    <string name="web_unavailable">Die Lesezeichen-Seite startet gerade nicht.</string>
+    <string name="web_no_network">Kein Heimnetz verbunden.</string>
+
     <string name="rename_title">Name dieses Fernsehers</string>
     <string name="rename_hint">So erscheint der Fernseher am Tablet. Erlaubte Länge: %1$d.</string>
 

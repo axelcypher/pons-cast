@@ -13,6 +13,7 @@ import de.axelcypher.pons.protocol.Ids
 import de.axelcypher.pons.protocol.Validation
 import de.axelcypher.pons.receiver.playback.MainThread
 import de.axelcypher.pons.receiver.store.KeyWrapper
+import de.axelcypher.pons.receiver.web.AccessCodes
 import java.security.KeyStore
 import java.security.SecureRandom
 import java.util.concurrent.ExecutionException
@@ -92,7 +93,10 @@ class KeystoreKeyWrapper(private val alias: String = "pons-cast-sender-keys") : 
     }
 }
 
-/** Kennung und Name des Empfängers (nicht geheim, deshalb SharedPreferences). */
+/**
+ * Kennung und Name des Empfängers (nicht geheim, deshalb SharedPreferences) sowie der Zugangscode der
+ * Lesezeichen-Seite (steht ohnehin auf dem Bildschirm; App-privat, kein Backup).
+ */
 class ReceiverSettings(context: Context) {
     private val prefs = context.getSharedPreferences("receiver", Context.MODE_PRIVATE)
 
@@ -107,12 +111,20 @@ class ReceiverSettings(context: Context) {
             prefs.edit { putString(KEY_NAME, value) }
         }
 
+    /** Zugangscode der Lesezeichen-Seite, beim ersten Abruf erzeugt. */
+    val webCode: String
+        @Synchronized get() = prefs.getString(KEY_WEB_CODE, null)?.takeIf(AccessCodes::isValid) ?: regenerateWebCode()
+
+    @Synchronized
+    fun regenerateWebCode(): String = AccessCodes.generate(SecureRandom()).also { code -> prefs.edit { putString(KEY_WEB_CODE, code) } }
+
     private fun isValidId(id: String): Boolean = runCatching { Validation.requireId("receiverId", id) }.isSuccess
 
     companion object {
         const val DEFAULT_NAME = "Fernseher"
         private const val KEY_ID = "receiver_id"
         private const val KEY_NAME = "name"
+        private const val KEY_WEB_CODE = "web_code"
     }
 }
 
