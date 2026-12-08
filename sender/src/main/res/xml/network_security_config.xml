@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Klartext-HTTP ist erlaubt:
+  - Befehle an den Fernseher laufen über http://<tv>:<port>; der Inhalt ist auf Protokollebene
+    verschlüsselt (docs/protocol.md). Die Adresse ist erst zur Laufzeit bekannt (NSD).
+  - Der Browser soll auch ältere Seiten ohne HTTPS öffnen können, wie jeder Browser.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

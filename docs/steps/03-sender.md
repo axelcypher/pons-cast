@@ -1,6 +1,6 @@
 # 03 – Sender-App (Tablet, Handy)
 
-Status: offen
+Status: fertig (Review 8.0, [Bericht](../reviews/03-sender-attempt-1.md))
 Abhängig von: 01
 Komplexität: komplex
 
@@ -60,8 +60,8 @@ Zielgerät der Nutzerin (Stand 08.12.): Lenovo-Tablet mit Android 16 (API 36), 6
    App „Über das Tablet abspielen“ an: ein kleiner HTTP-Server im Sender, gebunden an die
    WLAN-Adresse, zufälliger Port, Einmal-Pfad `/p/<token>`, nimmt nur Anfragen von der IP des
    Fernsehers an und reicht GET samt `Range` mit den Headern der Seite an die Quelle durch
-   (Status, `Content-Type`, `Content-Length`, `Content-Range`, `Accept-Ranges`). Nur progressive
-   Dateien; HLS/DASH bleibt offen. Läuft, bis Stopp oder ein neues Video kommt; dafür ein
+   (Status, `Content-Type`, `Content-Length`, `Content-Range`, `Accept-Ranges`). Progressive
+   Dateien und HLS (Playlists umschreiben, Auftrag 08.12.); DASH bleibt offen. Läuft, bis Stopp oder ein neues Video kommt; dafür ein
    Vordergrunddienst mit passendem Typ.
 10. **Berechtigungen:** `ACCESS_LOCAL_NETWORK` deklarieren und ab API 37 vor dem Suchen anfragen,
     mit kurzer Erklärung.
@@ -71,7 +71,7 @@ Zielgerät der Nutzerin (Stand 08.12.): Lenovo-Tablet mit Android 16 (API 36), 6
 12. **Doku:** neue `docs/sender.md` (Browser, Filter, Erkennung, Senden, Proxy, Berechtigungen),
     `docs/architecture.md` nachziehen.
 
-Nicht dabei: Empfänger-App, Proxy für HLS/DASH, Konten oder Cloud, Änderungen an `protocol` oder
+Nicht dabei: Empfänger-App, Proxy für DASH, Konten oder Cloud, Änderungen an `protocol` oder
 `update` (falls nötig, vorher eigener PR).
 
 ## Akzeptanzkriterien

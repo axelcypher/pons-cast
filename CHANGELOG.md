@@ -10,3 +10,7 @@ Das Release zum Tag `vX.Y.Z` übernimmt den Abschnitt `## [X.Y.Z]` ([docs/releas
 - Protokoll: Kopplung per PIN (ECDH P-256, HKDF, Beweise per HMAC), Befehle verschlüsselt mit
   AES-256-GCM, Schutz gegen Wiederholung, Prüfung von Adressen und Headern.
 - Auto-Update aus den GitHub-Releases mit Prüfung von Größe, SHA-256, Paket und Signatur.
+- Sender (Tablet, Handy): Browser mit Werbefilter (Hosts-Liste) und Pop-up-Sperre, Lesezeichen,
+  Videoerkennung, Senden mit Cookies/Referer/User-Agent, YouTube an die YouTube-App des
+  Fernsehers, Fernbedienung, Gerätesuche per NSD, Kopplung per PIN, Proxy-Modus (auch HLS),
+  Auto-Update.
