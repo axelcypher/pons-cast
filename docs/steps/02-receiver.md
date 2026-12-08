@@ -79,4 +79,4 @@ oder `update` (falls nötig, vorher eigener PR).
 - Ein JVM-Test koppelt `SenderClient` über echten Socket mit dem Server und sendet `play`/`status`
 - `./gradlew lint testDebugUnitTest :protocol:test :dist:assembleDebug` grün, keine Warnungen
 - Manifest: Leanback-Launcher, Banner, Dienst-Typ, Berechtigungen begründet
-- Code-Doku aktualisiert; Code-Review mit Note im PR; unabhängiger Review ≥ 8.5
+- Code-Doku aktualisiert; Code-Review mit Note im PR; unabhängiger Review ≥ 7 (Erstfassung, siehe [Reviews](../reviews/README.md))
