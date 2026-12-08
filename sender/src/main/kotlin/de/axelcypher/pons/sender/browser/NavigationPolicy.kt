@@ -1,0 +1,53 @@
+package de.axelcypher.pons.sender.browser
+
+import java.net.URI
+import java.net.URISyntaxException
+
+/**
+ * Pop-up- und Weiterleitungssperre für Seitenwechsel (`shouldOverrideUrlLoading`):
+ * - nur http und https, keine `intent:`-, `market:`- oder App-Links,
+ * - ohne Tippen der Nutzerin kein Wechsel auf eine fremde Website (typische Werbe-Weiterleitung),
+ * - Weiterleitungen des Servers und Wechsel innerhalb derselben Website sind erlaubt.
+ */
+object NavigationPolicy {
+    enum class Decision { ALLOW, BLOCK }
+
+    /** Zweistufige Endungen, unter denen Websites eine Ebene tiefer liegen (Auswahl, deckt DE/AT/CH/UK ab). */
+    private val SECOND_LEVEL = setOf(
+        "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "ltd.uk", "plc.uk",
+        "co.at", "or.at", "gv.at", "ac.at",
+        "com.au", "net.au", "org.au", "co.nz", "co.jp", "ne.jp", "or.jp",
+        "com.br", "com.tr", "com.cn", "com.mx", "co.za", "co.in", "com.pl",
+    )
+
+    fun decide(
+        target: String,
+        currentPage: String?,
+        isMainFrame: Boolean,
+        hasGesture: Boolean,
+        isRedirect: Boolean,
+    ): Decision {
+        val targetUri = parse(target) ?: return Decision.BLOCK
+        val scheme = targetUri.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") return Decision.BLOCK
+        if (!isMainFrame || hasGesture || isRedirect) return Decision.ALLOW
+        val current = currentPage?.let(::parse)?.host ?: return Decision.ALLOW
+        val next = targetUri.host ?: return Decision.BLOCK
+        return if (siteOf(current) == siteOf(next)) Decision.ALLOW else Decision.BLOCK
+    }
+
+    /** Website eines Hosts: die letzten zwei Labels, bei [SECOND_LEVEL]-Endungen drei. */
+    fun siteOf(host: String): String {
+        val labels = host.lowercase().trimEnd('.').split('.')
+        if (labels.size <= 2) return labels.joinToString(".")
+        val lastTwo = labels.takeLast(2).joinToString(".")
+        return if (lastTwo in SECOND_LEVEL) labels.takeLast(3).joinToString(".") else lastTwo
+    }
+
+    private fun parse(url: String): URI? =
+        try {
+            URI(url)
+        } catch (_: URISyntaxException) {
+            null
+        }
+}

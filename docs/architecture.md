@@ -11,7 +11,7 @@ Header, und der Fernseher spielt mit einem eigenen Player ab.
 
 | Teil | Wo | Aufgabe |
 | --- | --- | --- |
-| `sender` | Tablet, Handy | Browser (WebView) mit Werbefilter und Pop-up-Sperre; erkennt Videos, schickt sie samt Headern an den Fernseher; Fernbedienung; Rückfall: Video selbst durchreichen (Proxy-Modus) |
+| `sender` | Tablet, Handy | Browser (WebView) mit Werbefilter und Pop-up-Sperre; erkennt Videos, schickt sie samt Headern an den Fernseher, YouTube an die YouTube-App des Fernsehers; Fernbedienung; Rückfall: Video selbst durchreichen (Proxy-Modus, auch HLS) ([sender.md](sender.md)) |
 | `receiver` | Android-TV | HTTP-Steuerserver als Vordergrunddienst, Anmeldung per NSD, Start beim Einschalten; Wiedergabe mit Media3 ExoPlayer und den mitgeschickten Headern; zeigt die PIN zum Koppeln |
 | `protocol` | beide | Nachrichten, Kopplung, Verschlüsselung, Prüfungen; reines Kotlin, ohne Android testbar |
 | `update` | beide | Auto-Update aus den GitHub-Releases ([update.md](update.md)) |
@@ -28,7 +28,8 @@ Header, und der Fernseher spielt mit einem eigenen Player ab.
    Empfänger. Der Fernseher lädt das Video direkt vom Server der Seite.
 5. Lässt der Videoserver den Fernseher trotzdem nicht zu (z. B. an die Adresse des Tablets
    gebunden), reicht der Sender das Video im Proxy-Modus selbst durch: `play` zeigt dann auf eine
-   Einmal-Adresse des Senders im Heimnetz.
+   Einmal-Adresse des Senders im Heimnetz; HLS-Playlists schreibt der Sender dafür um.
+6. YouTube-Seiten gehen als `youtube`-Befehl an die YouTube-App des Fernsehers.
 
 ## Entscheidungen
 
