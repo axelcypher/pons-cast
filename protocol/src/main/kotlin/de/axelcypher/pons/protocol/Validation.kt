@@ -1,0 +1,91 @@
+package de.axelcypher.pons.protocol
+
+import java.net.URI
+import java.net.URISyntaxException
+
+/** Prüfregeln für alles, was über das Netz kommt (docs/protocol.md, Abschnitt Prüfungen). */
+public object Validation {
+    /** Header, die ein [Play]-Befehl mitgeben darf (Kleinschreibung). */
+    public val ALLOWED_HEADERS: Set<String> =
+        setOf("referer", "origin", "cookie", "user-agent", "accept", "accept-language")
+
+    public const val MAX_URL_LENGTH: Int = 8192
+    public const val MAX_HEADER_VALUE: Int = 8192
+    public const val MAX_HEADERS_TOTAL: Int = 16_384
+    public const val MAX_TITLE_LENGTH: Int = 300
+    public const val MAX_NAME_LENGTH: Int = 64
+    public const val MAX_POSITION_MS: Long = 30L * 24 * 60 * 60 * 1000
+    public const val MAX_SEEK_DELTA_MS: Long = 24L * 60 * 60 * 1000
+
+    private val ID = Regex("^[A-Za-z0-9_-]{16,64}$")
+    private val MIME = Regex("^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,63}/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,63}$")
+    private val LOOPBACK_V4 = Regex("""^127(\.\d{1,3}){3}$""")
+
+    /** Kennungen von Sender, Empfänger und Kopplung: Base64url, 16 bis 64 Zeichen. */
+    public fun requireId(field: String, value: String) {
+        if (!ID.matches(value)) bad("$field ist keine gültige Kennung")
+    }
+
+    /** Anzeigenamen von Geräten: 1 bis 64 Zeichen, keine Steuerzeichen. */
+    public fun requireName(field: String, value: String) {
+        if (value.isBlank() || value.length > MAX_NAME_LENGTH || value.any(Char::isISOControl)) {
+            bad("$field muss 1 bis $MAX_NAME_LENGTH Zeichen ohne Steuerzeichen haben")
+        }
+    }
+
+    /** Prüft einen Befehl; wirft [ProtocolException] mit [ErrorCode.BAD_REQUEST]. */
+    public fun requireValid(command: Command) {
+        when (command) {
+            is Play -> requirePlay(command)
+            is Seek -> if (command.positionMs !in 0..MAX_POSITION_MS) bad("positionMs außerhalb des Bereichs")
+            is SeekBy -> if (command.deltaMs !in -MAX_SEEK_DELTA_MS..MAX_SEEK_DELTA_MS) bad("deltaMs außerhalb des Bereichs")
+            Pause, Resume, Stop, GetStatus, Forget -> Unit
+        }
+    }
+
+    private fun requirePlay(play: Play) {
+        requireUrl(play.url)
+        requireHeaders(play.headers)
+        play.mimeType?.let { if (!MIME.matches(it)) bad("mimeType ist kein gültiger Medientyp") }
+        play.title?.let {
+            if (it.length > MAX_TITLE_LENGTH || it.any(Char::isISOControl)) bad("title zu lang oder mit Steuerzeichen")
+        }
+        if (play.startMs !in 0..MAX_POSITION_MS) bad("startMs außerhalb des Bereichs")
+    }
+
+    /** Nur http(s) mit Host; keine Adressen des Empfängers selbst (localhost, 127.0.0.0/8, ::1). */
+    public fun requireUrl(url: String) {
+        if (url.length > MAX_URL_LENGTH) bad("url zu lang")
+        if (url.any { it.isISOControl() || it.isWhitespace() }) bad("url enthält Leer- oder Steuerzeichen")
+        val uri = try {
+            URI(url)
+        } catch (_: URISyntaxException) {
+            bad("url ist ungültig")
+        }
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") bad("url muss mit http:// oder https:// beginnen")
+        val host = uri.host?.lowercase()?.removePrefix("[")?.removeSuffix("]")
+        if (host.isNullOrEmpty()) bad("url hat keinen Host")
+        if (host == "localhost" || host.endsWith(".localhost") || LOOPBACK_V4.matches(host) ||
+            host == "::1" || host == "0:0:0:0:0:0:0:1" || host == "0.0.0.0"
+        ) {
+            bad("url zeigt auf den Empfänger selbst")
+        }
+    }
+
+    private fun requireHeaders(headers: Map<String, String>) {
+        val names = mutableSetOf<String>()
+        var total = 0
+        for ((name, value) in headers) {
+            val lower = name.lowercase()
+            if (lower !in ALLOWED_HEADERS) bad("Header $name ist nicht erlaubt")
+            if (!names.add(lower)) bad("Header $name kommt doppelt vor")
+            if (value.length > MAX_HEADER_VALUE) bad("Header $name zu lang")
+            if (value.any { it == '\r' || it == '\n' || it == '\u0000' }) bad("Header $name enthält Zeilenumbrüche")
+            total += name.length + value.length
+        }
+        if (total > MAX_HEADERS_TOTAL) bad("Header zusammen zu lang")
+    }
+
+    private fun bad(message: String): Nothing = fail(ErrorCode.BAD_REQUEST, message)
+}
