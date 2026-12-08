@@ -3,8 +3,10 @@ package de.axelcypher.pons.sender.cast
 import de.axelcypher.pons.protocol.Bookmarks
 import de.axelcypher.pons.protocol.Command
 import de.axelcypher.pons.protocol.Done
+import de.axelcypher.pons.protocol.ErrorCode
 import de.axelcypher.pons.protocol.Failed
 import de.axelcypher.pons.protocol.Forget
+import de.axelcypher.pons.protocol.GetBookmarks
 import de.axelcypher.pons.protocol.GetStatus
 import de.axelcypher.pons.protocol.OpenYouTube
 import de.axelcypher.pons.protocol.PairedReceiver
@@ -76,7 +78,9 @@ class CastController(
     private class Session(val receiverId: String, val found: FoundReceiver, val client: SenderClient)
 
     private val mutex = Mutex()
-    private var session: Session? = null
+
+    /** Geschrieben nur unter [mutex]; [fetchBookmarks] liest die Adresse ohne Sperre. */
+    @Volatile private var session: Session? = null
     private var lastPlay: Play? = null
 
     /** Das angezeigte Problem kam aus einem Befehl oder dem Proxy, nicht aus der Abfrage. */
@@ -181,6 +185,33 @@ class CastController(
             problemSticky = false
             mutableState.value = RemoteState()
         }
+    }
+
+    /**
+     * Holt die gemeinsamen Lesezeichen des gewählten Fernsehers, ohne die Anzeige der Fernbedienung
+     * zu berühren. Läuft neben den Befehlen (nicht unter dem [Mutex]), damit ein ausgeschalteter
+     * Fernseher die Fernbedienung nicht aufhält; nutzt die bekannte Adresse der Sitzung und sucht
+     * nach einem Netzfehler einmal neu. Andere Fehler (auch Klartext-Hinweise wie `UNAUTHORIZED`,
+     * die ein Angreifer vortäuschen kann) gelten als „nicht erreichbar“.
+     */
+    suspend fun fetchBookmarks(): BookmarkFetch {
+        val receiver = selectedReceiver() ?: return BookmarkFetch.NoReceiver
+        for (attempt in 0..1) {
+            val known = session?.takeIf { attempt == 0 && it.receiverId == receiver.id }?.found
+            val found = known ?: locator.locate(receiver.id, fresh = attempt > 0) ?: return BookmarkFetch.Unavailable
+            val result = withContext(io) { runCatching { SenderClient(identity, transports.create(found)).send(receiver, GetBookmarks) } }
+            val error = result.exceptionOrNull()
+            if (error == null) {
+                return when (val reply = result.getOrNull()) {
+                    is Bookmarks -> BookmarkFetch.Loaded(receiver.id, reply)
+                    is Failed -> if (reply.code == ErrorCode.UNSUPPORTED) BookmarkFetch.Unsupported(receiver.id) else BookmarkFetch.Unavailable
+                    else -> BookmarkFetch.Unavailable
+                }
+            }
+            if (error is CancellationException) throw error
+            if (error !is IOException) return BookmarkFetch.Unavailable
+        }
+        return BookmarkFetch.Unavailable
     }
 
     /** Meldet das Tablet beim Fernseher ab (`forget`), so gut es geht; Fehler werden ignoriert. */

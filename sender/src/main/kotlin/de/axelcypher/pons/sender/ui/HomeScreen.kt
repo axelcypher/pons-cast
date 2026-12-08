@@ -29,21 +29,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import de.axelcypher.pons.protocol.SharedBookmark
 import de.axelcypher.pons.sender.store.Bookmark
 
-/** Startseite mit großen Kacheln für die Lesezeichen; langes Drücken zum Umbenennen oder Löschen. */
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * Startseite mit großen Kacheln: oben die gemeinsamen Lesezeichen vom Fernseher ([shared], werden
+ * dort gepflegt), darunter die eigenen ([bookmarks]; langes Drücken zum Umbenennen oder Löschen).
+ * Eigene Lesezeichen, die es auch vom Fernseher gibt, erscheinen nur einmal.
+ */
 @Composable
 fun HomeScreen(
     bookmarks: List<Bookmark>,
     onOpen: (String) -> Unit,
     onRename: (Bookmark, String) -> Unit,
     onDelete: (Bookmark) -> Unit,
+    shared: List<SharedBookmark> = emptyList(),
     /** Noch kein Fernseher gekoppelt: großen Knopf zum Verbinden zeigen. */
     needsTv: Boolean = false,
     onTv: () -> Unit = {},
 ) {
     var editing by remember { mutableStateOf<Bookmark?>(null) }
+    var explaining by remember { mutableStateOf<SharedBookmark?>(null) }
+    val sharedUrls = remember(shared) { shared.mapTo(HashSet()) { it.url } }
+    val own = bookmarks.filterNot { it.url in sharedUrls }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 170.dp),
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -62,29 +70,23 @@ fun HomeScreen(
             Column(Modifier.padding(bottom = 8.dp)) {
                 Text("Startseite", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                 Text(
-                    if (bookmarks.isEmpty()) {
-                        "Oben eine Adresse oder ein Suchwort eingeben. Mit dem Stern wird eine Seite hier gemerkt."
-                    } else {
-                        "Antippen zum Öffnen. Lange drücken zum Umbenennen oder Löschen."
-                    },
+                    homeHint(hasShared = shared.isNotEmpty(), hasOwn = own.isNotEmpty()),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        items(bookmarks, key = { it.url }) { bookmark ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(112.dp)
-                    .combinedClickable(onClick = { onOpen(bookmark.url) }, onLongClick = { editing = bookmark }),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            ) {
-                Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(bookmark.title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
+        if (shared.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Vom Fernseher") }
+            items(shared, key = { "tv:" + it.id }) { bookmark ->
+                BookmarkTile(bookmark.title, onClick = { onOpen(bookmark.url) }, onLongClick = { explaining = bookmark })
             }
+            if (own.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Eigene Lesezeichen") }
+            }
+        }
+        items(own, key = { "own:" + it.url }) { bookmark ->
+            BookmarkTile(bookmark.title, onClick = { onOpen(bookmark.url) }, onLongClick = { editing = bookmark })
         }
     }
     editing?.let { bookmark ->
@@ -94,6 +96,56 @@ fun HomeScreen(
             onRename = { title -> onRename(bookmark, title); editing = null },
             onDelete = { onDelete(bookmark); editing = null },
         )
+    }
+    explaining?.let { sharedBookmark ->
+        // Ein eigenes Lesezeichen mit derselben Adresse ist ausgeblendet; hier bleibt es löschbar.
+        val ownCopy = bookmarks.firstOrNull { it.url == sharedBookmark.url }
+        AlertDialog(
+            onDismissRequest = { explaining = null },
+            title = { Text("Lesezeichen vom Fernseher") },
+            text = {
+                Text(
+                    "Diese Lesezeichen kommen vom Fernseher und erscheinen auf allen verbundenen Geräten. " +
+                        "Geändert werden sie am Fernseher." +
+                        if (ownCopy != null) " Diese Seite ist zusätzlich als eigenes Lesezeichen gemerkt." else "",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            },
+            confirmButton = { FlatButton("OK", { explaining = null }) },
+            dismissButton = ownCopy?.let { own ->
+                { FlatButton("Eigenes löschen", { onDelete(own); explaining = null }) }
+            },
+        )
+    }
+}
+
+/** Hinweis unter „Startseite“, passend zu dem, was darunter steht. */
+internal fun homeHint(hasShared: Boolean, hasOwn: Boolean): String =
+    when {
+        !hasShared && !hasOwn -> "Oben eine Adresse oder ein Suchwort eingeben. Mit dem Stern wird eine Seite hier gemerkt."
+        hasOwn -> "Antippen zum Öffnen. Eigene Lesezeichen lange drücken zum Umbenennen oder Löschen."
+        else -> "Antippen zum Öffnen. Mit dem Stern lassen sich eigene Seiten dazu merken."
+    }
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BookmarkTile(title: String, onClick: () -> Unit, onLongClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(112.dp)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.CenterStart) {
+            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

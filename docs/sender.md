@@ -30,7 +30,21 @@ Steuerung gegen eine echte `ReceiverEngine`).
 
 - Adressleiste: Adresse oder Suchwort; Suche über DuckDuckGo (`kl=de-de`, ohne Konto). Startseite
   mit großen Kacheln für Lesezeichen (Stern = merken, langes Drücken = umbenennen/löschen),
-  gespeichert als JSON in den SharedPreferences. Solange kein Fernseher gekoppelt ist, steht oben
+  gespeichert als JSON in den SharedPreferences.
+- **Gemeinsame Lesezeichen vom Fernseher** (Schritt 05): Oben auf der Startseite steht die Gruppe
+  „Vom Fernseher“ mit der Liste des gewählten Fernsehers (Befehl `bookmarks`, docs/protocol.md).
+  `SharedBookmarksController` holt sie leise über `CastController.fetchBookmarks()` beim Öffnen der
+  Startseite, beim Zurückkehren in die App und nach Wechsel des Fernsehers. Die Abfrage läuft
+  neben den Befehlen, nicht unter deren Sperre, damit ein ausgeschalteter Fernseher die
+  Fernbedienung nicht aufhält. Sie hat einen eigenen Ergebnistyp `BookmarkFetch`, zeigt keine
+  Fehlermeldung in der Fernbedienung und sucht nach einem Netzfehler einmal neu. Für denselben
+  Fernseher fragt sie nach Erfolg frühestens nach 30 Sekunden wieder, nach einem Fehler nach 10.
+  Die letzte Liste je Fernseher liegt in den SharedPreferences (`shared_bookmarks`, Kennung →
+  Einträge) und erscheint auch, wenn er aus ist; beim Entfernen eines Fernsehers wird seine Liste
+  gelöscht. Antwortet er `UNSUPPORTED` (ältere Version), gibt es nur die eigenen; andere Fehler
+  lassen die gemerkte Liste stehen. Geändert wird die Liste nur am Fernseher; langes Drücken
+  erklärt das. Eigene Lesezeichen mit derselben Adresse erscheinen nur einmal (oben); der
+  Erklär-Dialog bietet dann „Eigenes löschen“ an. Solange kein Fernseher gekoppelt ist, steht oben
   auf der Startseite ein großer Knopf „Fernseher verbinden“ (der Knopf „Fernseher“ in der Leiste
   allein war im ersten Test schwer zu finden).
 - WebView: JavaScript und DOM-Speicher an, Datei- und Content-Zugriff aus, Mixed Content aus,

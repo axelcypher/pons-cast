@@ -102,6 +102,7 @@ fun SenderUi(graph: AppGraph, browser: BrowserController, host: SenderUiHost) {
     val receivers by graph.receivers.state.collectAsState()
     val remote by graph.cast.state.collectAsState()
     val bookmarks by graph.bookmarks.collectAsState()
+    val sharedBookmarks by graph.sharedBookmarks.state.collectAsState()
     val found by graph.discovery.receivers.collectAsState()
     val pairing by graph.pairing.state.collectAsState()
     val update by graph.updates.state.collectAsState()
@@ -196,9 +197,16 @@ fun SenderUi(graph: AppGraph, browser: BrowserController, host: SenderUiHost) {
                         // Die WebView bleibt erhalten, auch wenn die Startseite darüber liegt.
                         WebViewHost(browser, browserState.generation)
                         if (screen == Screen.HOME) {
+                            val selectedId = receivers.selected?.id
+                            // Gemeinsame Lesezeichen beim Öffnen, Zurückkehren und Wechsel des Fernsehers holen.
+                            LifecycleResumeEffect(selectedId) {
+                                graph.sharedBookmarks.refresh(selectedId)
+                                onPauseOrDispose { }
+                            }
                             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                                 HomeScreen(
                                     bookmarks = bookmarks,
+                                    shared = sharedBookmarks.itemsFor(selectedId),
                                     onOpen = ::open,
                                     onRename = { b, title -> graph.updateBookmarks { Bookmarks.rename(it, b.url, title) } },
                                     onDelete = { b -> graph.updateBookmarks { Bookmarks.remove(it, b.url) } },
@@ -238,6 +246,7 @@ fun SenderUi(graph: AppGraph, browser: BrowserController, host: SenderUiHost) {
                     onRemove = { receiver ->
                         scope.launch {
                             graph.cast.forget(receiver)
+                            graph.sharedBookmarks.forget(receiver.id)
                             val saved = withContext(Dispatchers.IO) { graph.receivers.remove(receiver.id) }
                             graph.cast.receiverChanged()
                             if (!saved) notice = Problems.SAVE_FAILED
