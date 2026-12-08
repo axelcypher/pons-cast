@@ -40,13 +40,23 @@ Mängel, fehlende zugesagte Funktion), **Niedrig** (Kleinigkeiten).
 | 01-grundgeruest (`a8bce7b`) | 1 | 8.2 | nicht bestanden | [01-grundgeruest-attempt-1.md](01-grundgeruest-attempt-1.md) |
 | 01-grundgeruest (`5742686`) | 2 | 8.4 | nicht bestanden | [01-grundgeruest-attempt-2.md](01-grundgeruest-attempt-2.md) |
 | 01-grundgeruest (`7075c07`) | 3 | 8.95 | bestanden | [01-grundgeruest-attempt-3.md](01-grundgeruest-attempt-3.md) |
+| 02-receiver (`fc9f3d2`) | 1 | 8.6 | bestanden | [02-receiver-attempt-1.md](02-receiver-attempt-1.md) |
 | 03-sender (`b63769d`) | 1 | 8.0 | bestanden (Erstfassung, ab 7) | [03-sender-attempt-1.md](03-sender-attempt-1.md) |
 
 ## Offene Punkte
 
 - 01 (R1-N3 Teil 2, Niedrig): Android-Seite von `update` (`ApkVerifier`, `ApkInstaller`,
-  `InstallResultReceiver`, `Updater`) ohne Tests; mit Schritt 02 nachziehen (Robolectric oder
-  dünne Abstraktion über `PackageManager`).
+  `InstallResultReceiver`, `Updater`) ohne Tests; zusammen mit 02 R1-N5 nach Schritt 04
+  nachziehen (Robolectric oder dünne Abstraktion über `PackageManager`).
+- 02 nach Versuch 1: R1-M1 (Frist für das Leeren nach der Antwort, Review-Test als regulärer Test
+  übernommen), R1-N2, R1-N3, R1-N6, R1-N7 und R1-N8 behoben. Offen:
+  - R1-N1 (Niedrig): „Name ändern“ leert den Schutz vor Wiederholung; in `docs/receiver.md`
+    genannt, Abhilfe braucht eigenen `protocol`-PR. Review-Test 2 belegt die Grenze und bleibt
+    unter `review-tests/02-receiver-attempt-1/`.
+  - R1-N4 (Niedrig): Restfenster zwischen Leerlaufprüfung und Update-Installation, in
+    `docs/receiver.md` genannt.
+  - R1-N5 (Niedrig): Android-Teil des Empfängers ohne Tests (Controller-Sitzungen,
+    `LooperMainThread`, `runUpdate`), siehe oben.
 - R3-N1 und R3-N2 aus Versuch 3 sind nach dem Review behoben (`xn--`-Labels, nur YouTube-Pakete).
 - 03: Nach dem Review behoben (im selben PR, mit Tests in `sender/src/test`, Tests aus
   `review-tests/03-sender` umgedreht übernommen): R1-M1 (SPA-Seitenwechsel), R1-M2 (Keystore-Fehler

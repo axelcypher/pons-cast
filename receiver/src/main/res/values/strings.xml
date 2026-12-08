@@ -1,6 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Pons Cast Empfänger</string>
-    <string name="placeholder">Grundgerüst, die Funktionen folgen.</string>
-    <string name="version_label">Version %1$s (build %2$d)</string>
+    <string name="version_label">Version %1$s</string>
+
+    <string name="status_ready">Bereit. Videos vom Tablet oder Handy erscheinen hier.</string>
+    <string name="status_announcing">Bereit, meldet sich gerade im Heimnetz an …</string>
+    <string name="status_starting">Startet …</string>
+
+    <string name="pair">Koppeln</string>
+    <string name="rename">Name ändern</string>
+    <string name="remove">Entfernen</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="save">Speichern</string>
+    <string name="open_settings">Einstellung öffnen</string>
+
+    <string name="paired_title">Gekoppelte Geräte</string>
+    <string name="remove_failed">Das Gerät konnte nicht entfernt werden. Bitte noch einmal versuchen.</string>
+    <string name="paired_empty">Noch keine. Mit „Koppeln“ verbinden Sie ein Tablet oder Handy.</string>
+
+    <string name="pairing_title">Diese Zahl in Pons Cast am Tablet oder Handy eingeben</string>
+    <string name="pairing_remaining">Gültig noch %1$s</string>
+    <string name="pairing_done">Gekoppelt mit %1$s</string>
+    <string name="pairing_not_completed">Die Kopplung hat nicht geklappt, zum Beispiel wegen falscher Zahlen. Bitte „Koppeln“ noch einmal wählen.</string>
+    <string name="pairing_expired">Die Zahl ist abgelaufen. Bitte „Koppeln“ noch einmal wählen.</string>
+
+    <string name="rename_title">Name dieses Fernsehers</string>
+    <string name="rename_hint">So erscheint der Fernseher am Tablet. Erlaubte Länge: %1$d.</string>
+
+    <string name="hint_overlay">Damit Videos von selbst starten, braucht die App die Freigabe „Über anderen Apps einblenden“. Bis dahin Pons Cast vor dem Abspielen öffnen.</string>
+    <string name="hint_install">Für automatische Updates braucht die App die Freigabe „Unbekannte Apps installieren“.</string>
+    <string name="hint_local_network">Ohne Zugriff aufs Heimnetz findet das Tablet den Fernseher nicht. Bitte in den Einstellungen der App erlauben.</string>
+
+    <string name="update_waiting">Update auf %1$s wird installiert, sobald nichts mehr läuft.</string>
+    <string name="update_downloading">Update auf %1$s wird geladen …</string>
+    <string name="update_installing">Update wird installiert …</string>
+    <string name="update_failed">Update fehlgeschlagen: %1$s</string>
+
+    <string name="player_loading">Lädt …</string>
+    <string name="player_playing">Läuft</string>
+    <string name="player_paused">Pause</string>
+    <string name="player_ended">Zu Ende</string>
+    <string name="player_error">Wiedergabe fehlgeschlagen</string>
+    <string name="player_idle">Kein Video</string>
+    <string name="player_keys">OK: Pause · ◀ ▶: 10 Sekunden · Zurück: schließen</string>
+
+    <string name="service_channel">Bereitschaft</string>
+    <string name="service_title">Pons Cast ist bereit</string>
+    <string name="service_text">Wartet auf Videos vom Tablet oder Handy</string>
 </resources>
