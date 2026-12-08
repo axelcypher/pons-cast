@@ -73,6 +73,9 @@ class BrowserRulesTest {
         assertEquals(BLOCK, NavigationPolicy.decide("https://ads.example.net/x?a=1|2", page, isMainFrame = true, hasGesture = false, isRedirect = false))
         assertEquals(ALLOW, NavigationPolicy.decide("https://www.example.org/a|b", page, isMainFrame = true, hasGesture = false, isRedirect = false))
         assertEquals(ALLOW, NavigationPolicy.decide("https://my_cdn.example.org/x", page, isMainFrame = true, hasGesture = false, isRedirect = false))
+        // Backslash oder Nutzerangabe: Host wäre mehrdeutig, also gesperrt.
+        assertEquals(BLOCK, NavigationPolicy.decide("https://ads.example.net\\@www.example.org/", page, isMainFrame = true, hasGesture = false, isRedirect = false))
+        assertEquals(BLOCK, NavigationPolicy.decide("https://ads.example.net|x@www.example.org/", page, isMainFrame = true, hasGesture = false, isRedirect = false))
     }
 
     @Test
@@ -80,6 +83,8 @@ class BrowserRulesTest {
         assertEquals("https://youtu.be/dQw4w9WgXcQ?t=42", SharedText.firstUrl("Schau mal: https://youtu.be/dQw4w9WgXcQ?t=42"))
         assertEquals("https://www.example.org/video", SharedText.firstUrl("Tolles Video (https://www.example.org/video)."))
         assertEquals("HTTP://example.org/a", SharedText.firstUrl("HTTP://example.org/a b https://example.net/"))
+        assertEquals("https://de.example.org/wiki/Alien_(Film)", SharedText.firstUrl("Siehe https://de.example.org/wiki/Alien_(Film)!"))
+        assertEquals("https://example.org/a'b'", SharedText.firstUrl("'https://example.org/a'b''"))
         assertNull(SharedText.firstUrl("kein Link hier"))
         assertNull(SharedText.firstUrl("ftp://example.org/datei"))
         assertNull(SharedText.firstUrl(null))

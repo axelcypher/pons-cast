@@ -126,7 +126,13 @@ class StoreTest {
 
             override fun open(sealed: ByteArray): ByteArray = throw ProviderException("Keystore operation failed")
         }
-        assertTrue(ReceiverStore(file, providerFailure).state.value.list.isEmpty())
+        val before = file.readBytes()
+        val unreadable = ReceiverStore(file, providerFailure)
+        assertTrue(unreadable.state.value.list.isEmpty())
+        // Vielleicht nur vorübergehend: Die Datei bleibt, Änderungen gelten nur im Speicher.
+        assertFalse(unreadable.add(a))
+        assertEquals(listOf(a.id), unreadable.state.value.list.map { it.id })
+        assertArrayEquals(before, file.readBytes())
         assertTrue(ReceiverStore(File(file.parentFile, "ok.bin"), TestSealer()).add(a))
     }
 

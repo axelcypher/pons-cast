@@ -85,7 +85,8 @@ class PlayBuilderTest {
         val link = "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90"
         assertEquals(42_000L, PlayBuilder.youTubeStartMs(link, 42_000))
         assertEquals(90_000L, PlayBuilder.youTubeStartMs(link, null))
-        assertEquals(90_000L, PlayBuilder.youTubeStartMs(link, 0))
+        // An den Anfang gespult: 0 gilt, nicht die Zeit im Link.
+        assertEquals(0L, PlayBuilder.youTubeStartMs(link, 0))
         assertEquals(0L, PlayBuilder.youTubeStartMs("https://www.youtube.com/watch?v=dQw4w9WgXcQ", null))
         assertEquals(Validation.MAX_POSITION_MS, PlayBuilder.youTubeStartMs(link, Long.MAX_VALUE))
     }

@@ -35,6 +35,9 @@ class ReceiverDiscovery(context: Context) : ReceiverLocator {
     private val discovered = HashMap<String, NsdServiceInfo>()
     private var resolving = false
 
+    /** Zählt Starts der Suche; späte Ergebnisse eines früheren Laufs werden verworfen. */
+    private var generation = 0
+
     /** Gefundene Fernseher, nach Dienstname. */
     val receivers: StateFlow<Map<String, FoundReceiver>> = found
 
@@ -72,6 +75,7 @@ class ReceiverDiscovery(context: Context) : ReceiverLocator {
             callbacks.clear()
             queue.clear()
             discovered.clear()
+            generation++
         }
         // Ohne laufende Suche veralten Adressen (neue IP per DHCP); beim nächsten Start neu finden.
         found.value = emptyMap()
@@ -153,6 +157,7 @@ class ReceiverDiscovery(context: Context) : ReceiverLocator {
         if (resolving) return
         val next = queue.removeFirstOrNull() ?: return
         resolving = true
+        val run = generation
         val done = {
             synchronized(lock) {
                 resolving = false
@@ -166,7 +171,7 @@ class ReceiverDiscovery(context: Context) : ReceiverLocator {
 
             override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
                 // Nach stop() kein Eintrag mehr: die Adresse könnte schon veraltet sein.
-                synchronized(lock) { if (this@ReceiverDiscovery.listener != null) put(serviceInfo, serviceInfo.host) }
+                synchronized(lock) { if (this@ReceiverDiscovery.listener != null && generation == run) put(serviceInfo, serviceInfo.host) }
                 done()
             }
         }

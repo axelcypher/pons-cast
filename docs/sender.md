@@ -38,8 +38,9 @@ Steuerung gegen eine echte `ReceiverEngine`).
 - Drehen und Tastatur starten die Activity nicht neu (`configChanges`), sonst ginge die Seite
   verloren.
 - **Teilen-Ziel:** „Teilen“ aus einer anderen App (`ACTION_SEND`, `text/plain`) öffnet die erste
-  http(s)-Adresse im Text (`SharedText.firstUrl`, z. B. „Titel https://…“) im Browser. Bei einem
-  YouTube-Link erscheint dort der YouTube-Knopf.
+  http(s)-Adresse im Text (`SharedText.firstUrl`, z. B. „Titel https://…“; Satzzeichen am Ende
+  fallen weg, Klammern nur ohne Gegenstück) im Browser. Bei einem YouTube-Link erscheint dort der
+  YouTube-Knopf. Ein Neustart aus „Zuletzt verwendet“ öffnet den alten Link nicht noch einmal.
 
 ## Werbefilter
 
@@ -84,9 +85,10 @@ Zwei Quellen, beide unvertrauenswürdig ([`VideoDetector`](../sender/src/main/ko
 Prüfungen: Meldungen höchstens 32 KiB, höchstens 8 Quellen, `blob:`/`data:` verworfen, jede
 Adresse muss `Validation.requireUrl` bestehen, Referer nur als http(s)-Adresse ohne Steuerzeichen,
 höchstens 30 Kandidaten je Seite (die schlechtesten fallen weg). Neue Seite = neue Liste.
-Wechselt eine Seite ohne Neuladen die Adresse (`pushState`, `doUpdateVisitedHistory`), fallen die
+Wechselt eine Seite ohne Neuladen den Pfad (`pushState`, `doUpdateVisitedHistory`), fallen die
 Kandidaten weg, die älter als 2 s sind, samt Position (`VideoDetector.navigated`); was kurz vor
-dem Wechsel kam, gehört oft schon zur neuen Ansicht.
+dem Wechsel kam, gehört oft schon zur neuen Ansicht. Ändern sich nur Query oder `#` (etwa
+`replaceState` mit `?t=`), bleibt alles stehen.
 
 Rangfolge: Manifest (HLS/DASH) vor Datei vor Vermutung; dann vom `<video>` bestätigt; dann das
 zuerst gesehene (die Master-Playlist kommt vor den Varianten). Bei mehreren Kandidaten zeigt die
@@ -135,7 +137,9 @@ Stopp, Titel und Zustand. Solange sie sichtbar ist und die App vorn ist, fragt s
   Fernseher, der Sender beginnt selbst neu, die Nutzerin gibt nur die Zahl noch einmal ein.
 - Gekoppelte Fernseher (`PairedReceiver` samt Kanalschlüssel) liegen in
   `noBackupFilesDir/receivers.bin`, verschlüsselt mit AES-256-GCM, Schlüssel im Android Keystore
-  (`KeystoreSealer`). Fehlt der Schlüssel oder ist die Datei kaputt, beginnt die Liste leer.
+  (`KeystoreSealer`). Fehlt der Schlüssel oder ist die Datei kaputt, beginnt die Liste leer. Ein
+  Laufzeitfehler des Keystores beim Laden kann vorübergehend sein: Dann bleibt die Datei für diese
+  Sitzung unangetastet (Änderungen nur im Speicher, mit Hinweis), der nächste Start liest neu.
   „Entfernen“ schickt `forget` (so gut es geht) und löscht lokal. Speichern läuft im Hintergrund
   und wirft nie: Scheitert es (Speicher voll, Keystore-Schlüssel ungültig), gilt die Änderung bis
   zum Schließen der App und ein Hinweis erscheint (auch nach dem Koppeln).

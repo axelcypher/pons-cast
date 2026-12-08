@@ -85,8 +85,11 @@ class ProxyService : Service() {
             if (server == null || System.currentTimeMillis() - server.lastActivity > IDLE_TIMEOUT_MS) {
                 server?.close()
                 // Nur den eigenen Server austragen; ein gerade neu gestarteter bleibt (Start-Befehl folgt).
-                synchronized(ProxyHolder) { if (ProxyHolder.server === server) ProxyHolder.server = null }
-                if (ProxyHolder.server == null) stopSelf()
+                val idle = synchronized(ProxyHolder) {
+                    if (ProxyHolder.server === server) ProxyHolder.server = null
+                    ProxyHolder.server == null
+                }
+                if (idle) stopSelf() else handler.postDelayed(this, CHECK_INTERVAL_MS)
             } else {
                 handler.postDelayed(this, CHECK_INTERVAL_MS)
             }

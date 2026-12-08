@@ -49,14 +49,14 @@ object PlayBuilder {
             VideoKind.PROGRESSIVE, VideoKind.GUESS -> VideoUrls.progressiveMime(candidate.url)
         }
 
-    /** Titel ohne Steuerzeichen, höchstens [Validation.MAX_TITLE_LENGTH] Zeichen, leer = `null`. */
     /**
-     * Startzeit für `youtube`: die Position des Players in der Seite, sonst die Zeitangabe im Link
-     * (`?t=90`, `#t=1m30s`, geteilte Links), sonst 0.
+     * Startzeit für `youtube`: die Position des Players in der Seite (auch 0, wenn die Nutzerin an
+     * den Anfang gespult hat), ohne Player die Zeitangabe im Link (`?t=90`, geteilte Links), sonst 0.
      */
     fun youTubeStartMs(pageUrl: String, pagePositionMs: Long?): Long =
-        (pagePositionMs?.takeIf { it > 0 } ?: YouTubeLinks.startMs(pageUrl)).coerceIn(0, Validation.MAX_POSITION_MS)
+        (pagePositionMs ?: YouTubeLinks.startMs(pageUrl)).coerceIn(0, Validation.MAX_POSITION_MS)
 
+    /** Titel ohne Steuerzeichen, höchstens [Validation.MAX_TITLE_LENGTH] Zeichen, leer = `null`. */
     fun cleanTitle(title: String?): String? =
         title?.filterNot { it.isISOControl() }?.trim()?.take(Validation.MAX_TITLE_LENGTH)?.trim()?.ifEmpty { null }
 

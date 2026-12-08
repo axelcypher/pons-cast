@@ -28,9 +28,13 @@ data class Receivers(val list: List<PairedReceiver> = emptyList(), val selectedI
 /**
  * Gekoppelte Fernseher samt Kanalschlüssel, verschlüsselt mit [sealer] in [file] (in der App unter
  * `noBackupFilesDir`, also ohne Sicherung). Ist die Datei kaputt oder der Keystore-Schlüssel weg
- * (z. B. nach Zurücksetzen), beginnt die Liste leer; die Nutzerin koppelt dann neu.
+ * (z. B. nach Zurücksetzen), beginnt die Liste leer; die Nutzerin koppelt dann neu. Ein
+ * Laufzeitfehler des Keystores beim Laden kann vorübergehend sein: Dann bleibt die Datei für diese
+ * Sitzung unangetastet (Änderungen nur im Speicher), der nächste Start versucht es erneut.
  */
 class ReceiverStore(private val file: File, private val sealer: Sealer) {
+    /** Laden scheiterte vorübergehend; die Datei nicht überschreiben. */
+    private var keepFile = false
     private val mutableState = MutableStateFlow(load())
     val state: StateFlow<Receivers> = mutableState.asStateFlow()
 
@@ -57,6 +61,7 @@ class ReceiverStore(private val file: File, private val sealer: Sealer) {
 
     private fun update(next: Receivers): Boolean {
         mutableState.value = next
+        if (keepFile) return false
         return try {
             write(next)
             true
@@ -83,7 +88,9 @@ class ReceiverStore(private val file: File, private val sealer: Sealer) {
         } catch (_: IllegalArgumentException) {
             Receivers()
         } catch (_: RuntimeException) {
-            // Keystore-Laufzeitfehler (ProviderException o. Ä.) beim App-Start: neu koppeln statt abstürzen.
+            // Keystore-Laufzeitfehler (ProviderException o. Ä.) beim App-Start: nicht abstürzen und die
+            // Datei behalten, sie kann beim nächsten Start wieder lesbar sein.
+            keepFile = true
             Receivers()
         }
     }

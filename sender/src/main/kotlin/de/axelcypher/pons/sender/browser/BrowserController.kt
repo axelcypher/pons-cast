@@ -184,8 +184,10 @@ class BrowserController(
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            // Neuer Pfad ohne Neuladen (pushState): alte Kandidaten weg. Nur Query oder # geändert
+            // (replaceState mit ?t= o. Ä.) zählt nicht, sonst verschwände das laufende Video.
             val previous = mutableState.value.url
-            if (!isReload && url != null && previous != null && url.substringBefore('#') != previous.substringBefore('#')) {
+            if (!isReload && url != null && previous != null && pathOf(url) != pathOf(previous)) {
                 detector.navigated()
             }
             mutableState.update { it.copy(url = url ?: it.url, canGoBack = view.canGoBack(), canGoForward = view.canGoForward()) }
@@ -251,6 +253,9 @@ class BrowserController(
 
     private companion object {
         const val BRIDGE_NAME = "PonsCastBridge"
+
+        /** Adresse ohne Query und Fragment (Schema, Host, Pfad). */
+        fun pathOf(url: String): String = url.substringBefore('#').substringBefore('?')
 
         fun emptyResponse(): WebResourceResponse = WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 

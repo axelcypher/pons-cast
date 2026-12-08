@@ -90,6 +90,8 @@ class MainActivity : ComponentActivity() {
     /** „Teilen“ aus einer anderen App: erste Adresse im Text im Browser öffnen. */
     private fun takeShared(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND) return
+        // Aus „Zuletzt verwendet“ neu gestartet: der alte Teilen-Auftrag ist schon erledigt.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         SharedText.firstUrl(intent.getStringExtra(Intent.EXTRA_TEXT))?.let { sharedLink.value = it }
     }
 

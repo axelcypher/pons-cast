@@ -59,8 +59,11 @@ object NavigationPolicy {
         } catch (_: URISyntaxException) {
             // weiter mit URL
         }
+        // Backslash oder Nutzerangabe: Chromium und URL trennen den Host verschieden, also sperren.
+        if ('\\' in url) return null
         return try {
             val parsed = URL(url)
+            if (parsed.userInfo != null) return null
             parsed.protocol?.lowercase() to parsed.host?.takeIf { it.isNotEmpty() }
         } catch (_: MalformedURLException) {
             null
