@@ -100,9 +100,14 @@ von der zuletzt gemeldeten Position eines `<video>` auf der Seite.
   Fernbedienung zeigt dann nur den Hinweis, mit der TV-Fernbedienung zu steuern, und fragt keinen
   Zustand ab.
 - Befehle laufen nacheinander. Bei einem Netzfehler sucht der Controller die Adresse des
-  Fernsehers einmal neu (NSD) und wiederholt den Befehl.
+  Fernsehers einmal neu (NSD, bekannte Adresse verworfen) und wiederholt den Befehl. `seek_by`
+  wiederholt er nur, wenn die Verbindung gar nicht zustande kam; nach einem Lese-Timeout kann der
+  Fernseher schon gesprungen sein. Die übrigen Befehle sind wiederholbar.
 - Fehler erscheinen in klaren Worten (`Problems`): Fernseher nicht erreichbar, Gerät nicht mehr
   bekannt (neu verbinden), Uhrzeit weicht ab, Meldungen des Fernsehers (`failed`) wörtlich.
+  Fehler aus Befehlen und dem Proxy bleiben stehen, bis die Nutzerin sie schließt oder einen neuen
+  Befehl gibt; die sekündliche Abfrage ersetzt nur Meldungen, die selbst aus dem Status kommen.
+  Ist der Proxy für ein Video gescheitert, wird er dafür nicht noch einmal angeboten.
 
 ## Fernbedienung
 
@@ -115,7 +120,8 @@ Stopp, Titel und Zustand. Solange sie sichtbar ist und die App vorn ist, fragt s
 - NSD `_ponscast._tcp` (ohne Schlusspunkt, ältere NsdManager mögen ihn nicht). Ab Android 14
   `registerServiceInfoCallback` (Adresse bleibt aktuell), darunter `resolveService` nacheinander.
   TXT `id` muss eine gültige Kennung sein, `v` (falls da) gleich `Protocol.VERSION`; IPv4 bevorzugt.
-  Die Suche läuft, solange die App sichtbar ist (onStart/onStop). Gespeichert wird die
+  Die Suche läuft, solange die App sichtbar ist (onStart/onStop); beim Anhalten verwirft sie die
+  gefundenen Adressen, weil sie im Hintergrund veralten können. Gespeichert wird die
   Empfänger-ID, die Adresse wird jedes Mal neu gesucht (höchstens 6 s).
 - Koppeln: Am Fernseher „Koppeln“ drücken, im Sender den Namen antippen (`startPairing`), PIN in
   sechs große Ziffernfelder (`confirmPairing`). Falsche PIN: Die begonnene Kopplung verfällt am
@@ -123,7 +129,9 @@ Stopp, Titel und Zustand. Solange sie sichtbar ist und die App vorn ist, fragt s
 - Gekoppelte Fernseher (`PairedReceiver` samt Kanalschlüssel) liegen in
   `noBackupFilesDir/receivers.bin`, verschlüsselt mit AES-256-GCM, Schlüssel im Android Keystore
   (`KeystoreSealer`). Fehlt der Schlüssel oder ist die Datei kaputt, beginnt die Liste leer.
-  „Entfernen“ schickt `forget` (so gut es geht) und löscht lokal.
+  „Entfernen“ schickt `forget` (so gut es geht) und löscht lokal. Speichern läuft im Hintergrund
+  und wirft nie: Scheitert es (Speicher voll, Keystore-Schlüssel ungültig), gilt die Änderung bis
+  zum Schließen der App und ein Hinweis erscheint.
 - Die Sender-ID wird einmal erzeugt (SharedPreferences), der Name ist das Gerätemodell.
 
 ## Transport
@@ -149,16 +157,27 @@ abspielen“ an. Dann:
 - Nur GET und HEAD, höchstens 8 Verbindungen, Kopf höchstens 16 KiB. `Range` (geprüft) geht
   durch; zurück kommen Status, `Content-Type`, `Content-Length`, `Content-Range`, `Accept-Ranges`,
   `Last-Modified`, `ETag`. Weiterleitungen folgt der Proxy selbst (höchstens 5, nur http/https).
-- Je Anfrage an die Quelle: Referer, Origin und User-Agent der Seite, Cookies aus dem
-  `CookieManager` für genau diese Adresse, `Accept-Encoding: identity`.
+- Je Anfrage an die Quelle: Referer, Origin und User-Agent der Seite, `Accept-Encoding: identity`
+  und Cookies aus dem `CookieManager`, aber nur an Adressen derselben Website wie die Quelle (eine
+  Playlist kann sonst Cookies fremder Seiten mitschicken lassen). Header-Werte mit Zeichen
+  außerhalb von ASCII fallen weg (`HttpURLConnection` lehnt sie ab).
+- Liegt die Quelle im Internet, lehnt der Proxy Ziele im Heimnetz mit 403 ab (privat, Loopback,
+  Link-Local, IPv6-ULA, CGNAT; geprüft nach Namensauflösung, auch bei Weiterleitungen). Ein
+  DNS-Rebinding zwischen Prüfung und Verbindung ist nicht abgefangen. Liegt die Quelle selbst im
+  Heimnetz, gilt die Sperre nicht.
+- Fehler in einer Verbindung (auch Laufzeitfehler der Plattform) beenden nur diese Verbindung,
+  nie die App.
 - **HLS:** Playlists (Endung `.m3u8` oder Typ `mpegurl`, höchstens 4 MiB) werden umgeschrieben
   (`HlsRewriter`): Varianten, Segmente und alle `URI="…"` (Schlüssel, Init-Segmente, Tonspuren)
   zeigen auf den Proxy, relativ aufgelöst gegen die endgültige Adresse. `skd:`- und andere
-  Nicht-http-Adressen bleiben stehen. Playlists bekommen nie einen `Range`-Header. DASH wird nicht
-  umgeschrieben (geht nur direkt).
+  Nicht-http-Adressen bleiben stehen. Playlists bekommen nie einen `Range`-Header; antwortet eine
+  Playlist ohne `.m3u8` in der Adresse auf `Range` mit 206, holt der Proxy sie ganz und schreibt
+  sie um. DASH wird nicht umgeschrieben (geht nur direkt).
 - `ProxyService`: Vordergrunddienst Typ `mediaPlayback` (das Tablet liefert Wiedergabe aus, auch
-  bei gesperrtem Bildschirm), hält WLAN- und CPU-Sperre und endet nach 10 Minuten ohne Anfrage des
-  Fernsehers, bei Stopp oder beim nächsten Video. Das Video läuft im Heimnetz unverschlüsselt.
+  bei gesperrtem Bildschirm), hält WLAN- und CPU-Sperre und endet bei Stopp, beim nächsten Video
+  oder nach 2 Stunden ohne Anfrage des Fernsehers (ein pausierter Player fragt nichts an und soll
+  danach weiterlaufen). Der Dienst beendet sich selbst, sobald kein Server mehr läuft; scheitert
+  sein Start, wird der Server sofort geschlossen. Das Video läuft im Heimnetz unverschlüsselt.
 
 ## Berechtigungen
 

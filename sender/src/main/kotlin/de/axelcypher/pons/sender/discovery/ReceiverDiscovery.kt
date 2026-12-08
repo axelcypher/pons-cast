@@ -30,6 +30,9 @@ class ReceiverDiscovery(context: Context) : ReceiverLocator {
     private var listener: NsdManager.DiscoveryListener? = null
     private val callbacks = HashMap<String, Any>()
     private val queue = ArrayDeque<NsdServiceInfo>()
+
+    /** Von der Suche gemeldete Dienste nach Name, um sie bei Bedarf neu aufzulösen. */
+    private val discovered = HashMap<String, NsdServiceInfo>()
     private var resolving = false
 
     /** Gefundene Fernseher, nach Dienstname. */
@@ -68,14 +71,39 @@ class ReceiverDiscovery(context: Context) : ReceiverLocator {
             }
             callbacks.clear()
             queue.clear()
+            discovered.clear()
         }
+        // Ohne laufende Suche veralten Adressen (neue IP per DHCP); beim nächsten Start neu finden.
+        found.value = emptyMap()
     }
 
     /** Wartet kurz, bis der Fernseher mit [receiverId] auftaucht; startet die Suche bei Bedarf. */
-    override suspend fun locate(receiverId: String): FoundReceiver? {
+    override suspend fun locate(receiverId: String, fresh: Boolean): FoundReceiver? {
         start()
+        if (fresh) resolveAgain(receiverId)
         return withTimeoutOrNull(LOCATE_TIMEOUT_MS) {
             found.first { map -> map.values.any { it.id == receiverId } }.values.first { it.id == receiverId }
+        }
+    }
+
+    /** Verwirft die bekannte Adresse von [receiverId] und löst den Dienst neu auf. */
+    private fun resolveAgain(receiverId: String) {
+        val names = found.value.filterValues { it.id == receiverId }.keys
+        if (names.isEmpty()) return
+        found.update { it - names }
+        val manager = nsd ?: return
+        synchronized(lock) {
+            if (listener == null) return
+            for (name in names) {
+                val info = discovered[name] ?: continue
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    callbacks.remove(name)?.let { unregister(it) }
+                    callbacks[name] = register(manager, info)
+                } else {
+                    queue.addLast(info)
+                }
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) drainLegacy(manager)
         }
     }
 
@@ -83,6 +111,7 @@ class ReceiverDiscovery(context: Context) : ReceiverLocator {
         val manager = nsd ?: return
         synchronized(lock) {
             if (listener == null) return
+            discovered[info.serviceName] = info
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 if (info.serviceName in callbacks) return
                 callbacks[info.serviceName] = register(manager, info)
@@ -153,6 +182,7 @@ class ReceiverDiscovery(context: Context) : ReceiverLocator {
     private fun lost(serviceName: String) {
         found.update { it - serviceName }
         synchronized(lock) {
+            discovered.remove(serviceName)
             val callback = callbacks.remove(serviceName)
             if (callback != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) unregister(callback)
         }

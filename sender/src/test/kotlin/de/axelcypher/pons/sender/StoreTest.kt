@@ -93,6 +93,34 @@ class StoreTest {
     }
 
     @Test
+    fun `Speicherfehler wirft nicht, die Liste im Speicher gilt weiter`() {
+        val file = File(Files.createTempDirectory("pons").toFile(), "r.bin")
+        val brokenKey = object : Sealer {
+            override fun seal(plain: ByteArray): ByteArray = throw GeneralSecurityException("Schlüssel ungültig")
+
+            override fun open(sealed: ByteArray): ByteArray = sealed
+        }
+        val store = ReceiverStore(file, brokenKey)
+        val a = receiver("A")
+        val b = receiver("B")
+        assertFalse(store.add(a))
+        assertFalse(store.add(b))
+        assertFalse(store.select(a.id))
+        assertEquals(a.id, store.state.value.selected?.id)
+        assertFalse(store.remove(a.id))
+        assertEquals(listOf(b.id), store.state.value.list.map { it.id })
+        assertFalse(file.exists())
+
+        val crashing = object : Sealer {
+            override fun seal(plain: ByteArray): ByteArray = throw IllegalStateException("Keystore")
+
+            override fun open(sealed: ByteArray): ByteArray = sealed
+        }
+        assertFalse(ReceiverStore(file, crashing).add(a))
+        assertTrue(ReceiverStore(File(file.parentFile, "ok.bin"), TestSealer()).add(a))
+    }
+
+    @Test
     fun `Lesezeichen anlegen, umbenennen, löschen, begrenzen`() {
         var list = Bookmarks.add(emptyList(), "  Nachrichten \u0007", "https://www.example.org/")
         list = Bookmarks.add(list, "", "https://video.example.net/a")

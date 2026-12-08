@@ -19,7 +19,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import de.axelcypher.pons.sender.browser.BrowserController
 import de.axelcypher.pons.sender.ui.SenderUi
 import de.axelcypher.pons.sender.ui.SenderUiHost
-import de.axelcypher.pons.update.InstallState
 import kotlinx.coroutines.launch
 
 /** Einzige Activity: Browser, Fernseher, Fernbedienung (Oberfläche in [SenderUi]). */
@@ -62,12 +61,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 graph.updates.install.collect { state ->
-                    if (state is InstallState.NeedsConfirmation) {
-                        try {
-                            startActivity(state.confirmation)
-                        } catch (_: ActivityNotFoundException) {
-                            // Ohne Systemdialog bleibt die alte Version; nächster Versuch beim nächsten Start.
-                        }
+                    val confirmation = graph.updates.confirmationToShow(state) ?: return@collect
+                    try {
+                        startActivity(confirmation)
+                    } catch (_: ActivityNotFoundException) {
+                        // Ohne Systemdialog bleibt die alte Version; nächster Versuch beim nächsten Update.
                     }
                 }
             }

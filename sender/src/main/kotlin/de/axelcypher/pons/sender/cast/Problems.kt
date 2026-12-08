@@ -13,6 +13,7 @@ object Problems {
     const val NO_RECEIVER: String = "Es ist noch kein Fernseher verbunden."
     const val NO_VIDEO: String = "Auf dieser Seite wurde kein passendes Video gefunden."
     const val PROXY_FAILED: String = "Das Tablet konnte das Video nicht weiterleiten."
+    const val SAVE_FAILED: String = "Die Auswahl konnte nicht gespeichert werden. Sie gilt, bis die App geschlossen wird."
 
     fun of(error: Throwable): String =
         when (error) {

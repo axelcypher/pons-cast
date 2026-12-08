@@ -69,8 +69,10 @@ import de.axelcypher.pons.sender.store.Bookmark
 import de.axelcypher.pons.sender.store.Bookmarks
 import de.axelcypher.pons.sender.update.UpdateState
 import java.net.URI
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Bildschirme der App; die Startseite ist Teil des Browsers. */
 enum class Screen { HOME, BROWSER, TV, REMOTE }
@@ -211,12 +213,19 @@ fun SenderUi(graph: AppGraph, browser: BrowserController, host: SenderUiHost) {
                     versionLabel = host.versionLabel,
                     update = update,
                     onAllowLocalNetwork = host.requestLocalNetwork,
-                    onSelect = { graph.receivers.select(it.id); graph.cast.receiverChanged() },
+                    onSelect = { receiver ->
+                        scope.launch {
+                            val saved = withContext(Dispatchers.IO) { graph.receivers.select(receiver.id) }
+                            graph.cast.receiverChanged()
+                            if (!saved) notice = Problems.SAVE_FAILED
+                        }
+                    },
                     onRemove = { receiver ->
                         scope.launch {
                             graph.cast.forget(receiver)
-                            graph.receivers.remove(receiver.id)
+                            val saved = withContext(Dispatchers.IO) { graph.receivers.remove(receiver.id) }
                             graph.cast.receiverChanged()
+                            if (!saved) notice = Problems.SAVE_FAILED
                         }
                     },
                     onBeginPairing = graph.pairing::begin,

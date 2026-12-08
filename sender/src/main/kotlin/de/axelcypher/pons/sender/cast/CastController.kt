@@ -21,6 +21,10 @@ import de.axelcypher.pons.protocol.Stop
 import de.axelcypher.pons.protocol.Validation
 import de.axelcypher.pons.sender.proxy.ProxySource
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.PortUnreachableException
+import java.net.UnknownHostException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -52,7 +56,12 @@ data class RemoteState(
 /**
  * Steuert den gewählten Fernseher: Senden, Fernbedienung, Abfrage des Zustands und Proxy-Modus.
  * Befehle laufen nacheinander (ein [Mutex]); bei einem Netzfehler sucht der Controller die Adresse
- * des Fernsehers einmal neu und wiederholt den Befehl, weil sich IPs im Heimnetz ändern.
+ * des Fernsehers einmal neu und wiederholt den Befehl, weil sich IPs im Heimnetz ändern. `seek_by`
+ * wird nur wiederholt, wenn er sicher nicht angekommen ist (Verbindung kam nicht zustande), sonst
+ * spränge das Video doppelt.
+ *
+ * Probleme aus Befehlen und dem Proxy bleiben stehen, bis die Nutzerin sie schließt oder einen neuen
+ * Befehl gibt; die sekündliche Abfrage ersetzt nur Probleme, die selbst aus dem Status stammen.
  */
 class CastController(
     private val identity: SenderIdentity,
@@ -68,6 +77,12 @@ class CastController(
     private val mutex = Mutex()
     private var session: Session? = null
     private var lastPlay: Play? = null
+
+    /** Das angezeigte Problem kam aus einem Befehl oder dem Proxy, nicht aus der Abfrage. */
+    private var problemSticky = false
+
+    /** Der Proxy ist für [lastPlay] schon gescheitert; nicht noch einmal anbieten. */
+    private var proxyFailed = false
     private val mutableState = MutableStateFlow(RemoteState())
     val state: StateFlow<RemoteState> = mutableState.asStateFlow()
 
@@ -76,6 +91,8 @@ class CastController(
         scope.launch {
             stopProxy()
             lastPlay = play
+            proxyFailed = false
+            problemSticky = false
             mutableState.value = RemoteState(mode = CastMode.DIRECT, title = play.title, busy = true)
             apply(send(play))
         }
@@ -104,6 +121,7 @@ class CastController(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                proxyFailed = true
                 fail(Problems.PROXY_FAILED)
                 return@launch
             }
@@ -117,6 +135,7 @@ class CastController(
         scope.launch {
             stopProxy()
             lastPlay = null
+            problemSticky = false
             mutableState.value = RemoteState(mode = CastMode.YOUTUBE, title = title, busy = true)
             apply(send(OpenYouTube(videoId, startMs.coerceIn(0, Validation.MAX_POSITION_MS))))
         }
@@ -136,6 +155,7 @@ class CastController(
             val reply = send(Stop)
             stopProxy()
             lastPlay = null
+            problemSticky = reply == null
             mutableState.value = RemoteState(status = reply as? Status, problem = mutableState.value.problem.takeIf { reply == null })
         }
 
@@ -143,10 +163,11 @@ class CastController(
     suspend fun refresh() {
         val mode = mutableState.value.mode
         if (mode == CastMode.NONE || mode == CastMode.YOUTUBE) return
-        apply(send(GetStatus), fromPoll = true)
+        apply(send(GetStatus, fromPoll = true), fromPoll = true)
     }
 
     fun dismissProblem() {
+        problemSticky = false
         mutableState.update { it.copy(problem = null) }
     }
 
@@ -156,6 +177,7 @@ class CastController(
             mutex.withLock { session = null }
             stopProxy()
             lastPlay = null
+            problemSticky = false
             mutableState.value = RemoteState()
         }
     }
@@ -164,55 +186,78 @@ class CastController(
     suspend fun forget(receiver: PairedReceiver) {
         mutex.withLock {
             if (session?.receiverId == receiver.id) session = null
-            val found = locator.locate(receiver.id) ?: return@withLock
+            val found = locator.locate(receiver.id, fresh = false) ?: return@withLock
             withContext(io) { runCatching { SenderClient(identity, transports.create(found)).send(receiver, Forget) } }
         }
     }
 
-    private suspend fun send(command: Command): Reply? =
+    private suspend fun send(command: Command, fromPoll: Boolean = false): Reply? =
         mutex.withLock {
-            val receiver = selectedReceiver() ?: return@withLock fail(Problems.NO_RECEIVER)
+            val receiver = selectedReceiver() ?: return@withLock fail(Problems.NO_RECEIVER, sticky = !fromPoll)
             for (attempt in 0..1) {
-                val current = currentSession(receiver, fresh = attempt > 0) ?: return@withLock fail(Problems.NOT_FOUND)
+                val current = currentSession(receiver, fresh = attempt > 0) ?: return@withLock fail(Problems.NOT_FOUND, sticky = !fromPoll)
                 val result = withContext(io) { runCatching { current.client.send(receiver, command) } }
                 val error = result.exceptionOrNull() ?: return@withLock result.getOrNull()
                 if (error is CancellationException) throw error
-                if (error is IOException && attempt == 0) {
-                    session = null
-                    continue
-                }
-                return@withLock fail(Problems.of(error))
+                if (error is IOException) session = null
+                if (attempt == 0 && mayRetry(command, error)) continue
+                return@withLock fail(Problems.of(error), sticky = !fromPoll)
             }
             null
         }
 
     private suspend fun currentSession(receiver: PairedReceiver, fresh: Boolean): Session? {
         session?.takeIf { !fresh && it.receiverId == receiver.id }?.let { return it }
-        val found = locator.locate(receiver.id) ?: return null
+        val found = locator.locate(receiver.id, fresh) ?: return null
         return Session(receiver.id, found, SenderClient(identity, transports.create(found))).also { session = it }
     }
 
     private fun apply(reply: Reply?, fromPoll: Boolean = false) {
         when (reply) {
             null -> Unit
-            is Status -> mutableState.update {
-                it.copy(
-                    status = reply,
-                    title = reply.title ?: it.title,
-                    busy = false,
-                    problem = Problems.ofStatus(reply) ?: it.problem.takeUnless { fromPoll },
-                    proxyOffered = reply.state == PlaybackState.ERROR && it.mode == CastMode.DIRECT && proxy != null && lastPlay != null,
-                )
+            is Status -> {
+                val problem = if (keepsProblem(fromPoll)) mutableState.value.problem else Problems.ofStatus(reply).also { problemSticky = false }
+                mutableState.update {
+                    it.copy(
+                        status = reply,
+                        title = reply.title ?: it.title,
+                        busy = false,
+                        problem = problem,
+                        proxyOffered = reply.state == PlaybackState.ERROR && it.mode == CastMode.DIRECT && proxy != null && lastPlay != null && !proxyFailed,
+                    )
+                }
             }
-            is Done -> mutableState.update { it.copy(busy = false, problem = null) }
-            is Failed -> mutableState.update { it.copy(busy = false, problem = Problems.of(reply)) }
+            is Done -> {
+                problemSticky = false
+                mutableState.update { it.copy(busy = false, problem = null) }
+            }
+            is Failed -> fail(Problems.of(reply), sticky = !fromPoll)
         }
     }
 
-    private fun fail(problem: String): Reply? {
+    /** Ein Problem aus einem Befehl bleibt, wenn nur die Abfrage etwas Neues meldet. */
+    private fun keepsProblem(fromPoll: Boolean): Boolean = fromPoll && problemSticky && mutableState.value.problem != null
+
+    private fun fail(problem: String, sticky: Boolean = true): Reply? {
+        if (keepsProblem(fromPoll = !sticky)) {
+            mutableState.update { it.copy(busy = false) }
+            return null
+        }
+        problemSticky = sticky
         mutableState.update { it.copy(busy = false, problem = problem) }
         return null
     }
+
+    /**
+     * Wiederholen nach einem Fehler? Nur Netzfehler. `seek_by` nur, wenn die Verbindung gar nicht
+     * zustande kam; nach einem Lese-Timeout kann der Fernseher ihn schon ausgeführt haben. Die
+     * übrigen Befehle sind wiederholbar (zweimal Pause bleibt Pause, `play` lädt neu).
+     */
+    private fun mayRetry(command: Command, error: Throwable): Boolean =
+        error is IOException && (command !is SeekBy || error.isConnectFailure())
+
+    private fun Throwable.isConnectFailure(): Boolean =
+        this is ConnectException || this is NoRouteToHostException || this is UnknownHostException || this is PortUnreachableException
 
     private fun stopProxy() {
         runCatching { proxy?.stop() }

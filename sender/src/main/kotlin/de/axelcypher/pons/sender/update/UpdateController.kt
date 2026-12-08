@@ -5,6 +5,7 @@ import android.content.Intent
 import de.axelcypher.pons.sender.BuildConfig
 import de.axelcypher.pons.update.ApkInstaller
 import de.axelcypher.pons.update.App
+import de.axelcypher.pons.update.InstallState
 import de.axelcypher.pons.update.UpdateCandidate
 import de.axelcypher.pons.update.Updater
 import kotlinx.coroutines.CancellationException
@@ -41,6 +42,19 @@ class UpdateController(context: Context, private val scope: CoroutineScope) {
 
     /** Installationsverlauf aus dem Modul `update` (z. B. Bestätigung nötig). */
     val install = ApkInstaller.state
+
+    /** Zuletzt gezeigte Bestätigung: jede nur einmal zeigen, auch nach Abbrechen und Rückkehr. */
+    private var shownConfirmation: Intent? = null
+
+    /**
+     * Liefert die Bestätigung aus [state] nur beim ersten Mal; danach `null`. Sonst öffnete jedes
+     * Fortsetzen der App den Systemdialog erneut, solange der Zustand noch `NeedsConfirmation` ist.
+     */
+    fun confirmationToShow(state: InstallState): Intent? {
+        if (state !is InstallState.NeedsConfirmation || state.confirmation === shownConfirmation) return null
+        shownConfirmation = state.confirmation
+        return state.confirmation
+    }
 
     private var candidate: UpdateCandidate? = null
     private var lastCheck = 0L

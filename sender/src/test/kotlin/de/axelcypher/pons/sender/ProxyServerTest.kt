@@ -83,6 +83,19 @@ class ProxyServerTest {
                 "application/x-mpegURL",
             )
             "/hls/low/seg0.ts" -> text(exchange, "SEGMENT0", "video/mp2t")
+            "/hls/master" -> {
+                // Playlist ohne .m3u8 in der Adresse, die Range beachtet.
+                val bytes = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nlow/index.m3u8\n".toByteArray()
+                exchange.responseHeaders.add("Content-Type", "application/vnd.apple.mpegurl")
+                if (h.getFirst("Range") != null) {
+                    exchange.responseHeaders.add("Content-Range", "bytes 0-9/${bytes.size}")
+                    exchange.sendResponseHeaders(206, 10)
+                    exchange.responseBody.write(bytes, 0, 10)
+                } else {
+                    exchange.sendResponseHeaders(200, bytes.size.toLong())
+                    exchange.responseBody.write(bytes)
+                }
+            }
             "/forbidden.mp4" -> {
                 exchange.sendResponseHeaders(403, 2)
                 exchange.responseBody.write("no".toByteArray())
@@ -226,6 +239,68 @@ class ProxyServerTest {
         // Playlists bekommen keinen Range-Header, auch wenn der Fernseher einen schickt.
         get(variant, range = "bytes=0-10")
         assertEquals(null, seen.last()["range"])
+    }
+
+    @Test
+    fun `Playlist ohne Endung wird trotz Range ganz geholt und umgeschrieben`() {
+        val p = start("$base/hls/master")
+        val (status, headers, body) = get(p.entryUrl, range = "bytes=0-")
+        assertEquals(200, status)
+        assertEquals(ProxyServer.HLS_TYPE, headers["Content-Type"])
+        val variant = body.toString(Charsets.UTF_8).lines().first { it.endsWith("index.m3u8") }
+        assertTrue(variant, variant.startsWith("http://127.0.0.1:${p.port}/p/"))
+        assertEquals(null, seen.last()["range"])
+    }
+
+    /** Proxy mit einer Quelle „im Internet“: Namen lösen öffentlich auf, verbunden wird zum Upstream. */
+    private fun startPublic(url: String, headers: Map<String, String> = mapOf("User-Agent" to "TestAgent"), cookie: String = "sid=42"): ProxyServer {
+        val port = upstream.address.port
+        val public = mapOf("video.example.org" to "203.0.113.10", "cdn.example.org" to "203.0.113.11", "other.example.net" to "203.0.113.12")
+        return ProxyServer(
+            loopback,
+            loopback,
+            ProxySource(url, headers),
+            cookies = { cookie },
+            opener = { u -> URL("http", "127.0.0.1", port, u.file).openConnection(Proxy.NO_PROXY) as HttpURLConnection },
+            resolver = { host -> listOf(InetAddress.getByName(public[host] ?: host)) },
+        ).start().also { proxy = it }
+    }
+
+    @Test
+    fun `Cookies nur an dieselbe Website, Ziele im Heimnetz gesperrt`() {
+        val p = startPublic("http://video.example.org/video.mp4")
+        assertEquals(200, get(p.entryUrl).first)
+        assertEquals("sid=42", seen.last()["cookie"])
+        assertEquals(200, get(p.urlFor("http://cdn.example.org/video.mp4")).first)
+        assertEquals("sid=42", seen.last()["cookie"])
+        assertEquals(200, get(p.urlFor("http://other.example.net/video.mp4")).first)
+        assertEquals(null, seen.last()["cookie"])
+        val before = seen.size
+        assertEquals(403, get(p.urlFor("http://127.0.0.1:${upstream.address.port}/video.mp4")).first)
+        assertEquals(403, get(p.urlFor("http://localhost:${upstream.address.port}/video.mp4")).first)
+        assertEquals(before, seen.size)
+    }
+
+    @Test
+    fun `Header-Werte außerhalb von ASCII fallen weg, statt die App zu beenden`() {
+        val headers = mapOf("User-Agent" to "TestAgent", "Referer" to "https://www.example.org/suche?q=Müller")
+        val p = startPublic("http://video.example.org/video.mp4", headers, cookie = "name=Müller")
+        val (status, _, body) = get(p.entryUrl)
+        assertEquals(200, status)
+        assertArrayEquals(video, body)
+        assertEquals(null, seen.last()["referer"])
+        assertEquals(null, seen.last()["cookie"])
+        assertEquals("TestAgent", seen.last()["ua"])
+        assertEquals(null, ProxyServer.headerValue("a\u0000b"))
+        assertEquals("a\tb", ProxyServer.headerValue("a\tb"))
+    }
+
+    @Test
+    fun `Adressen im Heimnetz werden erkannt`() {
+        val local = listOf("127.0.0.1", "10.0.0.1", "172.16.0.1", "169.254.0.1", "100.64.0.1", "::1", "fe80::1", "fd00::1", "0.0.0.0")
+        val public = listOf("203.0.113.1", "198.51.100.1", "100.128.0.1", "2001:db8::1")
+        local.forEach { assertTrue(it, ProxyServer.isLocalAddress(InetAddress.getByName(it))) }
+        public.forEach { assertFalse(it, ProxyServer.isLocalAddress(InetAddress.getByName(it))) }
     }
 
     @Test

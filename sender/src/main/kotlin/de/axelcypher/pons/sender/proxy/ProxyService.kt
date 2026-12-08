@@ -35,27 +35,42 @@ class AndroidProxyHost(context: Context) : ProxyHost {
         val server = ProxyServer(local, tv, source, cookies = { url -> CookieManager.getInstance().getCookie(url) }).start()
         ProxyHolder.server = server
         val intent = Intent(context, ProxyService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
+        } catch (e: RuntimeException) {
+            // z. B. ForegroundServiceStartNotAllowedException: ohne Dienst keinen Server stehen lassen.
+            server.close()
+            ProxyHolder.server = null
+            throw IOException("Dienst für den Proxy ließ sich nicht starten", e)
+        }
         return server.entryUrl
     }
 
+    /**
+     * Schließt den Server. Den Dienst beendet er selbst ([ProxyHolder.stopRequest]): ein
+     * `stopService` vor `startForeground` brächte die App sonst zum Absturz.
+     */
     override fun stop() {
         ProxyHolder.server?.close()
         ProxyHolder.server = null
-        context.stopService(Intent(context, ProxyService::class.java))
+        ProxyHolder.stopRequest?.invoke()
     }
 }
 
-/** Der laufende Proxy (höchstens einer); gemeinsam für [AndroidProxyHost] und [ProxyService]. */
+/** Der laufende Proxy (höchstens einer) und sein Dienst; gemeinsam für [AndroidProxyHost] und [ProxyService]. */
 internal object ProxyHolder {
     @Volatile var server: ProxyServer? = null
+
+    /** Bittet den laufenden Dienst, sich zu beenden, falls kein Server mehr läuft. */
+    @Volatile var stopRequest: (() -> Unit)? = null
 }
 
 /**
  * Vordergrunddienst, solange der Proxy läuft. Typ `mediaPlayback`: Das Tablet liefert ein Video an
  * den Fernseher aus, das ist Wiedergabe für die Nutzerin, auch bei gesperrtem Bildschirm. Hält
- * WLAN- und CPU-Sperre, damit die Übertragung nicht abreißt, und beendet sich nach
- * [IDLE_TIMEOUT_MS] ohne Anfragen des Fernsehers.
+ * WLAN- und CPU-Sperre, damit die Übertragung nicht abreißt. Endet mit Stopp oder einem neuen Video
+ * (über [AndroidProxyHost.stop]) oder nach [IDLE_TIMEOUT_MS] ohne Anfragen des Fernsehers; die Frist
+ * ist lang, weil ein pausierter Player nichts anfragt und danach weiterlaufen soll.
  */
 class ProxyService : Service() {
     private val handler = Handler(Looper.getMainLooper())
@@ -84,6 +99,12 @@ class ProxyService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        ProxyHolder.stopRequest = stopRequest
+        // Schon wieder gestoppt, bevor der Dienst lief: jetzt (nach startForeground) sauber enden.
+        if (ProxyHolder.server == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         acquireLocks()
         handler.removeCallbacks(idleCheck)
         handler.postDelayed(idleCheck, CHECK_INTERVAL_MS)
@@ -91,7 +112,11 @@ class ProxyService : Service() {
         return START_NOT_STICKY
     }
 
+    /** Beendet den Dienst, wenn kein Server mehr läuft; auf dem Hauptthread, wie [onStartCommand]. */
+    private val stopRequest: () -> Unit = { handler.post { if (ProxyHolder.server == null) stopSelf() } }
+
     override fun onDestroy() {
+        if (ProxyHolder.stopRequest === stopRequest) ProxyHolder.stopRequest = null
         handler.removeCallbacks(idleCheck)
         wifiLock?.takeIf { it.isHeld }?.release()
         wakeLock?.takeIf { it.isHeld }?.release()
@@ -148,6 +173,6 @@ class ProxyService : Service() {
         const val CHANNEL = "proxy"
         const val NOTIFICATION_ID = 1
         const val CHECK_INTERVAL_MS = 60_000L
-        const val IDLE_TIMEOUT_MS = 10 * 60_000L
+        const val IDLE_TIMEOUT_MS = 2 * 60 * 60_000L
     }
 }

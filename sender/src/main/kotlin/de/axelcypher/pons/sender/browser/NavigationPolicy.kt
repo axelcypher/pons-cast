@@ -20,6 +20,8 @@ object NavigationPolicy {
         "com.br", "com.tr", "com.cn", "com.mx", "co.za", "co.in", "com.pl",
     )
 
+    private val IPV4 = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
+
     fun decide(
         target: String,
         currentPage: String?,
@@ -36,8 +38,9 @@ object NavigationPolicy {
         return if (siteOf(current) == siteOf(next)) Decision.ALLOW else Decision.BLOCK
     }
 
-    /** Website eines Hosts: die letzten zwei Labels, bei [SECOND_LEVEL]-Endungen drei. */
+    /** Website eines Hosts: die letzten zwei Labels, bei [SECOND_LEVEL]-Endungen drei; IP-Adressen ganz. */
     fun siteOf(host: String): String {
+        if (':' in host || IPV4.matches(host)) return host.lowercase()
         val labels = host.lowercase().trimEnd('.').split('.')
         if (labels.size <= 2) return labels.joinToString(".")
         val lastTwo = labels.takeLast(2).joinToString(".")

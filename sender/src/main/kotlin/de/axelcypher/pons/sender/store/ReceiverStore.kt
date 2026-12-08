@@ -34,27 +34,40 @@ class ReceiverStore(private val file: File, private val sealer: Sealer) {
     private val mutableState = MutableStateFlow(load())
     val state: StateFlow<Receivers> = mutableState.asStateFlow()
 
-    /** Fügt hinzu oder ersetzt (gleiche ID) und wählt ihn aus. */
+    /**
+     * Fügt hinzu oder ersetzt (gleiche ID) und wählt ihn aus. Wie [remove] und [select]: wirft nie,
+     * die Liste im Speicher gilt immer; `false`, wenn das Speichern scheiterte (dann ist die Änderung
+     * nach einem Neustart weg).
+     */
     @Synchronized
-    fun add(receiver: PairedReceiver) {
+    fun add(receiver: PairedReceiver): Boolean =
         update(Receivers(mutableState.value.list.filterNot { it.id == receiver.id } + receiver, receiver.id))
+
+    @Synchronized
+    fun remove(id: String): Boolean {
+        val current = mutableState.value
+        return update(Receivers(current.list.filterNot { it.id == id }, current.selectedId?.takeIf { it != id }))
     }
 
     @Synchronized
-    fun remove(id: String) {
+    fun select(id: String): Boolean {
         val current = mutableState.value
-        update(Receivers(current.list.filterNot { it.id == id }, current.selectedId?.takeIf { it != id }))
+        return if (current.list.any { it.id == id }) update(current.copy(selectedId = id)) else true
     }
 
-    @Synchronized
-    fun select(id: String) {
-        val current = mutableState.value
-        if (current.list.any { it.id == id }) update(current.copy(selectedId = id))
-    }
-
-    private fun update(next: Receivers) {
-        write(next)
+    private fun update(next: Receivers): Boolean {
         mutableState.value = next
+        return try {
+            write(next)
+            true
+        } catch (_: IOException) {
+            false
+        } catch (_: GeneralSecurityException) {
+            false
+        } catch (_: RuntimeException) {
+            // Keystore meldet manche Fehler als ProviderException/IllegalStateException.
+            false
+        }
     }
 
     private fun load(): Receivers {

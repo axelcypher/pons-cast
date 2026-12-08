@@ -57,6 +57,9 @@ class BrowserRulesTest {
         assertEquals("example.co.uk", NavigationPolicy.siteOf("www.example.co.uk"))
         assertEquals("example.co.at", NavigationPolicy.siteOf("Video.Example.CO.AT."))
         assertEquals("localhost", NavigationPolicy.siteOf("localhost"))
+        // IP-Adressen sind je für sich eine Website.
+        assertEquals("192.0.2.10", NavigationPolicy.siteOf("192.0.2.10"))
+        assertEquals("[2001:db8::1]", NavigationPolicy.siteOf("[2001:DB8::1]"))
         assertEquals(BLOCK, NavigationPolicy.decide("https://other.co.uk/", "https://example.co.uk/", isMainFrame = true, hasGesture = false, isRedirect = false))
     }
 }

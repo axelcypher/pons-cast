@@ -1,5 +1,6 @@
 package de.axelcypher.pons.sender.proxy
 
+import de.axelcypher.pons.sender.browser.NavigationPolicy
 import de.axelcypher.pons.sender.net.HttpTransport
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
@@ -35,8 +36,13 @@ class ProxySource(val url: String, val headers: Map<String, String>)
  * - Nur GET und HEAD; `Range` wird durchgereicht, Status und `Content-Type`, `Content-Length`,
  *   `Content-Range`, `Accept-Ranges` kommen zurück. HLS-Playlists werden umgeschrieben
  *   ([HlsRewriter]), damit auch Segmente und Schlüssel über den Proxy laufen. DASH bleibt offen.
- * - Je Anfrage an die Quelle gehen die Header der Seite und die Cookies für genau diese Adresse
- *   ([cookies]) mit; Weiterleitungen folgt der Proxy selbst (höchstens [MAX_REDIRECTS]).
+ * - Je Anfrage an die Quelle gehen die Header der Seite mit, Cookies ([cookies]) aber nur an
+ *   Adressen derselben Website wie die Quelle; eine Playlist kann so keine Cookies anderer Seiten
+ *   abrufen lassen. Werte mit Zeichen außerhalb von ASCII werden weggelassen.
+ * - Liegt die Quelle im Internet, lehnt der Proxy Ziele im Heimnetz ab (privat, Loopback,
+ *   Link-Local; nach Namensauflösung über [resolver]), damit eine Playlist nicht den Router o. Ä.
+ *   abfragt. Liegt die Quelle selbst im Heimnetz, gilt das nicht.
+ * - Weiterleitungen folgt der Proxy selbst (höchstens [MAX_REDIRECTS]), mit denselben Regeln.
  */
 class ProxyServer(
     private val bindAddress: InetAddress,
@@ -47,6 +53,7 @@ class ProxyServer(
     private val clock: () -> Long = System::currentTimeMillis,
     private val maxConnections: Int = MAX_CONNECTIONS,
     private val opener: (URL) -> HttpURLConnection = { it.openConnection(Proxy.NO_PROXY) as HttpURLConnection },
+    private val resolver: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
 ) : Closeable {
     private val token = hex(ByteArray(16).also(random::nextBytes))
     private val server = ServerSocket(0, BACKLOG, bindAddress)
@@ -62,6 +69,12 @@ class ProxyServer(
     private val urlToId = HashMap<String, String>()
 
     @Volatile private var closed = false
+
+    private val sourceHost: String = hostOf(source.url).orEmpty()
+    private val sourceSite: String = NavigationPolicy.siteOf(sourceHost)
+
+    /** Quelle im Heimnetz: dann darf der Proxy auch Ziele im Heimnetz abrufen. */
+    private val sourceIsLocal: Boolean by lazy { isLocal(sourceHost) }
 
     /** Zeitpunkt der letzten Anfrage des Fernsehers; der Dienst beendet den Proxy nach langer Ruhe. */
     @Volatile var lastActivity: Long = clock()
@@ -111,6 +124,8 @@ class ProxyServer(
             }
         } catch (_: IOException) {
             // Fernseher hat abgebrochen (Spulen, Stopp) oder die Quelle ist weg; nichts zu tun.
+        } catch (_: RuntimeException) {
+            // Fehler der Plattform (z. B. abgelehnter Header-Wert) dürfen die App nicht beenden.
         } finally {
             open.remove(socket)
             permits.release()
@@ -131,8 +146,21 @@ class ProxyServer(
         val target = resolvePath(request.path) ?: return respond(output, 404, "Not Found", emptyMap(), ByteArray(0))
         val range = request.headers["range"]?.takeIf { RANGE.matches(it) && !isPlaylistUrl(target) }
         val upstream = try {
-            openUpstream(target, request.method, range)
+            openUpstream(target, request.method, range).let { first ->
+                // Playlist ohne .m3u8 in der Adresse, aber mit Range angefragt: ganz holen, sonst
+                // ginge ein Stück der Playlist unverändert an den Fernseher.
+                if (range != null && first.status == 206 && isHlsType(first.connection.getHeaderField("Content-Type"))) {
+                    first.connection.disconnect()
+                    openUpstream(target, request.method, null)
+                } else {
+                    first
+                }
+            }
+        } catch (_: BlockedTarget) {
+            return respond(output, 403, "Forbidden", emptyMap(), ByteArray(0))
         } catch (_: IOException) {
+            return respond(output, 502, "Bad Gateway", emptyMap(), ByteArray(0))
+        } catch (_: RuntimeException) {
             return respond(output, 502, "Bad Gateway", emptyMap(), ByteArray(0))
         }
         try {
@@ -148,7 +176,7 @@ class ProxyServer(
         val contentType = connection.getHeaderField("Content-Type")
         val stream = if (status >= 400) connection.errorStream else connection.inputStream
         stream.use { body ->
-            if (!head && status == 200 && body != null && (isPlaylistUrl(upstream.finalUrl) || contentType.orEmpty().lowercase().contains("mpegurl"))) {
+            if (!head && status == 200 && body != null && (isPlaylistUrl(upstream.finalUrl) || isHlsType(contentType))) {
                 val bytes = HttpTransport.readAtMost(body, MAX_PLAYLIST_BYTES + 1)
                 if (bytes.size > MAX_PLAYLIST_BYTES) return respond(output, 502, "Bad Gateway", emptyMap(), ByteArray(0))
                 val text = bytes.toString(Charsets.UTF_8)
@@ -178,15 +206,18 @@ class ProxyServer(
     private fun openUpstream(url: String, method: String, range: String?): Upstream {
         var current = url
         repeat(MAX_REDIRECTS + 1) {
+            val host = hostOf(current) ?: throw IOException("Ungültige Adresse")
+            if (!sourceIsLocal && isLocal(host)) throw BlockedTarget()
             val connection = opener(URL(current))
             connection.instanceFollowRedirects = false
             connection.useCaches = false
             connection.connectTimeout = UPSTREAM_CONNECT_TIMEOUT_MS
             connection.readTimeout = UPSTREAM_READ_TIMEOUT_MS
             connection.requestMethod = method
-            source.headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
-            cookies(current)?.takeIf { it.isNotBlank() && it.none { c -> c == '\r' || c == '\n' } }
-                ?.let { connection.setRequestProperty("Cookie", it) }
+            source.headers.forEach { (name, value) -> headerValue(value)?.let { connection.setRequestProperty(name, it) } }
+            if (NavigationPolicy.siteOf(host) == sourceSite) {
+                cookies(current)?.let(::headerValue)?.takeIf { it.isNotBlank() }?.let { connection.setRequestProperty("Cookie", it) }
+            }
             range?.let { connection.setRequestProperty("Range", it) }
             // Video nicht komprimieren lassen, sonst stimmen Länge und Bereiche nicht mehr.
             connection.setRequestProperty("Accept-Encoding", "identity")
@@ -277,6 +308,21 @@ class ProxyServer(
 
     private class Upstream(val connection: HttpURLConnection, val finalUrl: String, val status: Int)
 
+    /** Ziel im Heimnetz bei einer Quelle im Internet. */
+    private class BlockedTarget : IOException("Ziel im Heimnetz abgelehnt")
+
+    /** Löst [host] auf; `true`, wenn eine Adresse im Heimnetz liegt. Unbekannte Namen gelten als fremd. */
+    private fun isLocal(host: String): Boolean {
+        val addresses = try {
+            resolver(host.removePrefix("[").removeSuffix("]"))
+        } catch (_: IOException) {
+            return false
+        } catch (_: SecurityException) {
+            return false
+        }
+        return addresses.any(::isLocalAddress)
+    }
+
     companion object {
         const val MAX_CONNECTIONS: Int = 8
         const val MAX_REDIRECTS: Int = 5
@@ -314,6 +360,27 @@ class ProxyServer(
                 .replace(NAME_CHARS, "")
                 .take(64)
                 .ifEmpty { "v" }
+
+        /** Nur druckbares ASCII (und Tab); sonst `null`, weil `HttpURLConnection` solche Werte ablehnt. */
+        internal fun headerValue(value: String): String? = value.takeIf { v -> v.all { it == '\t' || it in ' '..'~' } }
+
+        internal fun isLocalAddress(address: InetAddress): Boolean {
+            if (address.isLoopbackAddress || address.isAnyLocalAddress || address.isLinkLocalAddress || address.isSiteLocalAddress) return true
+            val bytes = address.address
+            // IPv6 Unique Local (fc00::/7) und Carrier-Grade-NAT (100.64.0.0/10) zählen mit.
+            return (bytes.size == 16 && (bytes[0].toInt() and 0xfe) == 0xfc) ||
+                (bytes.size == 4 && (bytes[0].toInt() and 0xff) == 100 && (bytes[1].toInt() and 0xc0) == 64)
+        }
+
+        /** Host über `URL`, weil `URI` Namen mit Unterstrich nicht als Host erkennt. */
+        private fun hostOf(url: String): String? =
+            try {
+                URL(url).host?.takeIf { it.isNotEmpty() }
+            } catch (_: java.net.MalformedURLException) {
+                null
+            }
+
+        private fun isHlsType(contentType: String?): Boolean = contentType.orEmpty().lowercase().contains("mpegurl")
 
         private fun isPlaylistUrl(url: String): Boolean = parseUri(url)?.rawPath.orEmpty().lowercase().endsWith(".m3u8")
 

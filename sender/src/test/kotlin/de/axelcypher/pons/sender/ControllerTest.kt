@@ -35,7 +35,9 @@ import de.axelcypher.pons.sender.cast.ReceiverLocator
 import de.axelcypher.pons.sender.cast.TransportFactory
 import de.axelcypher.pons.sender.proxy.ProxySource
 import java.io.IOException
+import java.net.ConnectException
 import java.net.InetAddress
+import java.net.SocketTimeoutException
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -58,7 +60,12 @@ class ControllerTest {
         val handled = mutableListOf<Command>()
         var reply: (Command) -> Reply = { Status(PlaybackState.PLAYING, positionMs = 5_000, durationMs = 60_000, title = "Film") }
         var failNetwork = 0
+        var networkError: () -> IOException = { IOException("weg") }
+
+        /** Befehl wird ausgeführt, die Antwort geht aber verloren (Lese-Timeout). */
+        var failAfterHandle = 0
         var locates = 0
+        var freshLocates = 0
         val store = MemoryStore()
         val identity = ReceiverIdentity(Ids.generate(random), "Wohnzimmer", "0.1.0 (build 1)")
         val engine = ReceiverEngine(identity, store, CommandHandler { _, command -> handled += command; reply(command) })
@@ -67,13 +74,19 @@ class ControllerTest {
             Transport { request ->
                 if (failNetwork > 0) {
                     failNetwork--
-                    throw IOException("weg")
+                    throw networkError()
                 }
-                engine.handle(request)
+                engine.handle(request).also {
+                    if (failAfterHandle > 0) {
+                        failAfterHandle--
+                        throw SocketTimeoutException("Read timed out")
+                    }
+                }
             }
         }
-        val locator = ReceiverLocator { id ->
+        val locator = ReceiverLocator { id, fresh ->
             locates++
+            if (fresh) freshLocates++
             found.takeIf { it.id == id }
         }
     }
@@ -95,8 +108,10 @@ class ControllerTest {
     private class FakeProxy : ProxyHost {
         var started: Pair<ProxySource, InetAddress>? = null
         var stops = 0
+        var fail = false
 
         override fun start(source: ProxySource, tv: InetAddress): String {
+            if (fail) throw IOException("kein Dienst")
             started = source to tv
             return "http://192.0.2.44:40000/p/token/id/master.m3u8"
         }
@@ -163,6 +178,7 @@ class ControllerTest {
         advanceUntilIdle()
         assertEquals(1, tv.handled.size)
         assertEquals(2, tv.locates)
+        assertEquals(1, tv.freshLocates)
         assertNull(cast.state.value.problem)
 
         tv.failNetwork = 2
@@ -170,6 +186,62 @@ class ControllerTest {
         advanceUntilIdle()
         assertEquals(1, tv.handled.size)
         assertTrue(cast.state.value.problem!!.contains("antwortet nicht"))
+    }
+
+    @Test
+    fun `seek_by wird nur wiederholt, wenn er sicher nicht ankam`() = runTest {
+        val tv = Tv()
+        val cast = controller(tv, pair(tv))
+        // Verbindung kam nicht zustande: wiederholen.
+        tv.failNetwork = 1
+        tv.networkError = { ConnectException("Connection refused") }
+        cast.seekBy(30_000)
+        advanceUntilIdle()
+        assertEquals(listOf<Command>(SeekBy(30_000)), tv.handled)
+        assertNull(cast.state.value.problem)
+
+        // Ausgeführt, Antwort verloren: nicht noch einmal springen.
+        tv.failAfterHandle = 1
+        cast.seekBy(30_000)
+        advanceUntilIdle()
+        assertEquals(2, tv.handled.size)
+        assertTrue(cast.state.value.problem!!.contains("antwortet nicht"))
+
+        // Pause ist wiederholbar, auch nach verlorener Antwort.
+        tv.failAfterHandle = 1
+        cast.togglePause()
+        advanceUntilIdle()
+        assertEquals(listOf<Command>(Pause, Pause), tv.handled.drop(2))
+    }
+
+    @Test
+    fun `Proxy-Fehler bleibt stehen, Meldungen der Abfrage nicht`() = runTest {
+        val tv = Tv()
+        val proxy = FakeProxy().apply { fail = true }
+        val cast = controller(tv, pair(tv), proxy)
+        tv.reply = { Status(PlaybackState.ERROR, message = "HTTP 403: Forbidden") }
+        cast.play(play)
+        advanceUntilIdle()
+        assertTrue(cast.state.value.proxyOffered)
+
+        cast.playViaProxy()
+        advanceUntilIdle()
+        assertEquals(Problems.PROXY_FAILED, cast.state.value.problem)
+        cast.refresh()
+        advanceUntilIdle()
+        assertEquals(Problems.PROXY_FAILED, cast.state.value.problem)
+        assertFalse(cast.state.value.proxyOffered)
+
+        cast.dismissProblem()
+        cast.refresh()
+        advanceUntilIdle()
+        assertEquals("Die Seite lässt den Fernseher nicht direkt zu.", cast.state.value.problem)
+        // Die Abfrage ersetzt eigene Meldungen: läuft es wieder, verschwindet sie.
+        tv.reply = { Status(PlaybackState.PLAYING, positionMs = 1_000) }
+        cast.refresh()
+        advanceUntilIdle()
+        assertNull(cast.state.value.problem)
+        assertFalse(cast.state.value.proxyOffered)
     }
 
     @Test

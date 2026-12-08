@@ -9,8 +9,11 @@ data class FoundReceiver(val id: String, val name: String, val address: InetAddr
 
 /** Sucht die aktuelle Adresse eines Fernsehers über seine ID (IPs ändern sich). */
 fun interface ReceiverLocator {
-    /** `null`, wenn er in kurzer Zeit nicht auftaucht. */
-    suspend fun locate(receiverId: String): FoundReceiver?
+    /**
+     * `null`, wenn er in kurzer Zeit nicht auftaucht. Mit [fresh] gilt eine schon bekannte Adresse
+     * nicht: die Suche löst neu auf (nach einem Netzfehler, die IP kann sich geändert haben).
+     */
+    suspend fun locate(receiverId: String, fresh: Boolean): FoundReceiver?
 }
 
 /** Baut den [Transport] zu einem gefundenen Fernseher. */
