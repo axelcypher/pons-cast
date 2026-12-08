@@ -40,6 +40,7 @@ Mängel, fehlende zugesagte Funktion), **Niedrig** (Kleinigkeiten).
 | 01-grundgeruest (`a8bce7b`) | 1 | 8.2 | nicht bestanden | [01-grundgeruest-attempt-1.md](01-grundgeruest-attempt-1.md) |
 | 01-grundgeruest (`5742686`) | 2 | 8.4 | nicht bestanden | [01-grundgeruest-attempt-2.md](01-grundgeruest-attempt-2.md) |
 | 01-grundgeruest (`7075c07`) | 3 | 8.95 | bestanden | [01-grundgeruest-attempt-3.md](01-grundgeruest-attempt-3.md) |
+| 03-sender (`b63769d`) | 1 | 8.0 | bestanden (Erstfassung, ab 7) | [03-sender-attempt-1.md](03-sender-attempt-1.md) |
 
 ## Offene Punkte
 
@@ -47,3 +48,11 @@ Mängel, fehlende zugesagte Funktion), **Niedrig** (Kleinigkeiten).
   `InstallResultReceiver`, `Updater`) ohne Tests; mit Schritt 02 nachziehen (Robolectric oder
   dünne Abstraktion über `PackageManager`).
 - R3-N1 und R3-N2 aus Versuch 3 sind nach dem Review behoben (`xn--`-Labels, nur YouTube-Pakete).
+- 03: Nach dem Review behoben (im selben PR, mit Tests in `sender/src/test`, Tests aus
+  `review-tests/03-sender` umgedreht übernommen): R1-M1 (SPA-Seitenwechsel), R1-M2 (Keystore-Fehler
+  beim Laden), R1-M3 mit R1-N5 (Teilen-Ziel, YouTube-Startzeit aus dem Link), R1-N1
+  (Trefferflächen 64 dp), R1-N2 (Speichern nach dem Koppeln im Hintergrund, mit Hinweis), R1-N3
+  (späte NSD-Auflösung nach `stop()`), R1-N6 (Adressen, die `URI` ablehnt), R1-N7 (Ruhefrist des
+  Proxys ohne Wettlauf). R1-N4: Merge-Nachricht endet mit der `Co-Authored-By`-Zeile, künftige
+  Commits ebenso. Offen: Oberfläche, NSD und Dienste nur über Logik-Tests geprüft, Test auf echten
+  Geräten folgt mit Schritt 04; DASH im Proxy-Modus (plan.md).

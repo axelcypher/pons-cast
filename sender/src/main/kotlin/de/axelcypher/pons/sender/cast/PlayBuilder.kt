@@ -2,6 +2,7 @@ package de.axelcypher.pons.sender.cast
 
 import de.axelcypher.pons.protocol.Play
 import de.axelcypher.pons.protocol.Validation
+import de.axelcypher.pons.protocol.YouTubeLinks
 import de.axelcypher.pons.sender.detect.VideoCandidate
 import de.axelcypher.pons.sender.detect.VideoKind
 import de.axelcypher.pons.sender.detect.VideoUrls
@@ -49,6 +50,13 @@ object PlayBuilder {
         }
 
     /** Titel ohne Steuerzeichen, höchstens [Validation.MAX_TITLE_LENGTH] Zeichen, leer = `null`. */
+    /**
+     * Startzeit für `youtube`: die Position des Players in der Seite, sonst die Zeitangabe im Link
+     * (`?t=90`, `#t=1m30s`, geteilte Links), sonst 0.
+     */
+    fun youTubeStartMs(pageUrl: String, pagePositionMs: Long?): Long =
+        (pagePositionMs?.takeIf { it > 0 } ?: YouTubeLinks.startMs(pageUrl)).coerceIn(0, Validation.MAX_POSITION_MS)
+
     fun cleanTitle(title: String?): String? =
         title?.filterNot { it.isISOControl() }?.trim()?.take(Validation.MAX_TITLE_LENGTH)?.trim()?.ifEmpty { null }
 

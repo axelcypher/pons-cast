@@ -14,6 +14,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,6 +24,14 @@ import androidx.compose.ui.unit.dp
 
 /** Mindesthöhe aller Bedienelemente (docs/sender.md: große Ziele für die Nutzerin). */
 val TouchTarget = 64.dp
+
+/** Textknopf (Dialoge, Leisten) mit voller Trefferfläche [TouchTarget]. */
+@Composable
+fun FlatButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    TextButton(onClick = onClick, modifier = modifier.heightIn(min = TouchTarget)) {
+        Text(text, style = MaterialTheme.typography.titleMedium, color = color)
+    }
+}
 
 /** Großer Knopf mit Text; [primary] = Akzentfarbe, sonst Umriss. */
 @Composable

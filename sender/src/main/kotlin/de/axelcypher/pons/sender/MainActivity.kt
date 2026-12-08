@@ -2,6 +2,7 @@ package de.axelcypher.pons.sender
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -17,8 +18,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import de.axelcypher.pons.sender.browser.BrowserController
+import de.axelcypher.pons.sender.browser.SharedText
 import de.axelcypher.pons.sender.ui.SenderUi
 import de.axelcypher.pons.sender.ui.SenderUiHost
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** Einzige Activity: Browser, Fernseher, Fernbedienung (Oberfläche in [SenderUi]). */
@@ -35,6 +38,9 @@ class MainActivity : ComponentActivity() {
         graph().updates.permissionHandled()
     }
 
+    /** Geteilte Adresse für die Oberfläche (Teilen-Ziel); `null`, sobald geöffnet. */
+    private val sharedLink = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -42,6 +48,7 @@ class MainActivity : ComponentActivity() {
         browser = BrowserController(this, { graph.blocklist.value }, graph.detector, graph.videoScript)
         val version = getString(R.string.version_label, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
         needsLocalNetwork = !hasLocalNetwork()
+        if (savedInstanceState == null) takeShared(intent)
         setContent {
             PonsTheme {
                 SenderUi(
@@ -53,6 +60,8 @@ class MainActivity : ComponentActivity() {
                         requestLocalNetwork = { localNetwork.launch(LOCAL_NETWORK) },
                         requestNotifications = ::requestNotifications,
                         openUpdatePermission = { updatePermission.launch(graph.updates.permissionIntent()) },
+                        sharedLink = sharedLink,
+                        sharedLinkOpened = { sharedLink.value = null },
                     ),
                 )
             }
@@ -70,6 +79,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeShared(intent)
+    }
+
+    /** „Teilen“ aus einer anderen App: erste Adresse im Text im Browser öffnen. */
+    private fun takeShared(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        SharedText.firstUrl(intent.getStringExtra(Intent.EXTRA_TEXT))?.let { sharedLink.value = it }
     }
 
     override fun onStart() {

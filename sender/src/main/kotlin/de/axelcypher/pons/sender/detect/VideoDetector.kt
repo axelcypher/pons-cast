@@ -37,6 +37,20 @@ class VideoDetector(
         }
     }
 
+    /**
+     * Seitenwechsel ohne neues Dokument (`pushState`, SPA): Kandidaten vergessen, die vor mehr als
+     * [graceMs] zuerst auftauchten, und die alte Position verwerfen. Was kurz vor dem Wechsel kam,
+     * gehört oft schon zur neuen Ansicht und bleibt; das laufende Video meldet das Skript ohnehin neu.
+     */
+    fun navigated(graceMs: Long = NAVIGATION_GRACE_MS) {
+        synchronized(lock) {
+            val since = clock() - graceMs
+            byUrl.values.removeAll { it.firstSeen < since }
+            pagePosition = null
+            publish()
+        }
+    }
+
     /** Eine Anfrage der WebView; [headers] sind ihre Request-Header. Liefert den Kandidaten oder `null`. */
     fun onRequest(url: String, headers: Map<String, String>): VideoCandidate? {
         if (url.length > Validation.MAX_URL_LENGTH) return null
@@ -139,6 +153,7 @@ class VideoDetector(
 
     companion object {
         const val MAX_CANDIDATES: Int = 30
+        const val NAVIGATION_GRACE_MS: Long = 2_000
         const val MAX_REPORT_CHARS: Int = 32_768
         private const val MAX_SOURCES = 8
         private const val MAX_TYPE_CHARS = 100

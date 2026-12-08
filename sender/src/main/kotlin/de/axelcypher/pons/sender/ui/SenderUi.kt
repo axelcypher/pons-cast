@@ -31,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -71,6 +70,7 @@ import de.axelcypher.pons.sender.update.UpdateState
 import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -84,6 +84,9 @@ class SenderUiHost(
     val requestLocalNetwork: () -> Unit,
     val requestNotifications: () -> Unit,
     val openUpdatePermission: () -> Unit,
+    /** Von einer anderen App geteilte Adresse, die noch zu öffnen ist. */
+    val sharedLink: StateFlow<String?>,
+    val sharedLinkOpened: () -> Unit,
 )
 
 @Composable
@@ -104,10 +107,19 @@ fun SenderUi(graph: AppGraph, browser: BrowserController, host: SenderUiHost) {
     val update by graph.updates.state.collectAsState()
 
     val youTubeId = browserState.url?.let(YouTubeLinks::videoId)
+    val shared by host.sharedLink.collectAsState()
 
     fun open(url: String) {
         browser.load(url)
         screen = Screen.BROWSER
+    }
+
+    // Geteilter Link: im Browser öffnen; bei YouTube erscheint dort der YouTube-Knopf.
+    LaunchedEffect(shared) {
+        shared?.let {
+            open(it)
+            host.sharedLinkOpened()
+        }
     }
 
     fun castVideo(candidate: VideoCandidate) {
@@ -134,7 +146,8 @@ fun SenderUi(graph: AppGraph, browser: BrowserController, host: SenderUiHost) {
             return
         }
         browser.pauseVideos()
-        graph.cast.openYouTube(videoId, graph.detector.pagePositionMs() ?: 0, PlayBuilder.cleanTitle(browser.page().title))
+        val page = browser.page()
+        graph.cast.openYouTube(videoId, PlayBuilder.youTubeStartMs(page.url, graph.detector.pagePositionMs()), PlayBuilder.cleanTitle(page.title))
         screen = Screen.REMOTE
     }
 
@@ -317,7 +330,7 @@ fun SenderUi(graph: AppGraph, browser: BrowserController, host: SenderUiHost) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { choosing = null }) { Text("Abbrechen", style = MaterialTheme.typography.titleMedium) } },
+            confirmButton = { FlatButton("Abbrechen", { choosing = null }) },
         )
     }
 
@@ -325,7 +338,7 @@ fun SenderUi(graph: AppGraph, browser: BrowserController, host: SenderUiHost) {
         AlertDialog(
             onDismissRequest = { notice = null },
             text = { Text(text, style = MaterialTheme.typography.titleLarge) },
-            confirmButton = { TextButton(onClick = { notice = null }) { Text("OK", style = MaterialTheme.typography.titleMedium) } },
+            confirmButton = { FlatButton("OK", { notice = null }) },
         )
     }
 
@@ -384,9 +397,7 @@ private fun TopBar(
             }
         }
         val tv: @Composable () -> Unit = {
-            TextButton(onClick = onTv, modifier = Modifier.padding(start = 4.dp)) {
-                Text("Fernseher", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            }
+            FlatButton("Fernseher", onTv, Modifier.padding(start = 4.dp), color = MaterialTheme.colorScheme.primary)
         }
         if (narrow) {
             Column {

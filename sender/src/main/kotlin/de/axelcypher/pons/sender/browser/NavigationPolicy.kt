@@ -1,7 +1,9 @@
 package de.axelcypher.pons.sender.browser
 
+import java.net.MalformedURLException
 import java.net.URI
 import java.net.URISyntaxException
+import java.net.URL
 
 /**
  * Pop-up- und Weiterleitungssperre für Seitenwechsel (`shouldOverrideUrlLoading`):
@@ -29,12 +31,11 @@ object NavigationPolicy {
         hasGesture: Boolean,
         isRedirect: Boolean,
     ): Decision {
-        val targetUri = parse(target) ?: return Decision.BLOCK
-        val scheme = targetUri.scheme?.lowercase()
+        val (scheme, next) = parse(target) ?: return Decision.BLOCK
         if (scheme != "http" && scheme != "https") return Decision.BLOCK
         if (!isMainFrame || hasGesture || isRedirect) return Decision.ALLOW
-        val current = currentPage?.let(::parse)?.host ?: return Decision.ALLOW
-        val next = targetUri.host ?: return Decision.BLOCK
+        val current = currentPage?.let(::parse)?.second ?: return Decision.ALLOW
+        if (next == null) return Decision.BLOCK
         return if (siteOf(current) == siteOf(next)) Decision.ALLOW else Decision.BLOCK
     }
 
@@ -47,10 +48,22 @@ object NavigationPolicy {
         return if (lastTwo in SECOND_LEVEL) labels.takeLast(3).joinToString(".") else lastTwo
     }
 
-    private fun parse(url: String): URI? =
+    /**
+     * Schema (klein) und Host. Chromium lässt Zeichen wie `|` in Adressen stehen, die `URI` ablehnt;
+     * dann hilft `URL`, die nachsichtiger ist.
+     */
+    private fun parse(url: String): Pair<String?, String?>? {
         try {
-            URI(url)
+            val uri = URI(url)
+            if (uri.host != null || uri.scheme == null || uri.isOpaque) return uri.scheme?.lowercase() to uri.host
         } catch (_: URISyntaxException) {
+            // weiter mit URL
+        }
+        return try {
+            val parsed = URL(url)
+            parsed.protocol?.lowercase() to parsed.host?.takeIf { it.isNotEmpty() }
+        } catch (_: MalformedURLException) {
             null
         }
+    }
 }

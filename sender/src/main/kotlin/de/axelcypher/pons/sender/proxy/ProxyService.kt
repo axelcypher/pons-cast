@@ -33,14 +33,14 @@ class AndroidProxyHost(context: Context) : ProxyHost {
         stop()
         val local = LocalAddress.towards(tv) ?: throw IOException("Keine eigene Adresse im Heimnetz")
         val server = ProxyServer(local, tv, source, cookies = { url -> CookieManager.getInstance().getCookie(url) }).start()
-        ProxyHolder.server = server
+        synchronized(ProxyHolder) { ProxyHolder.server = server }
         val intent = Intent(context, ProxyService::class.java)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
         } catch (e: RuntimeException) {
             // z. B. ForegroundServiceStartNotAllowedException: ohne Dienst keinen Server stehen lassen.
             server.close()
-            ProxyHolder.server = null
+            synchronized(ProxyHolder) { if (ProxyHolder.server === server) ProxyHolder.server = null }
             throw IOException("Dienst für den Proxy ließ sich nicht starten", e)
         }
         return server.entryUrl
@@ -51,8 +51,10 @@ class AndroidProxyHost(context: Context) : ProxyHost {
      * `stopService` vor `startForeground` brächte die App sonst zum Absturz.
      */
     override fun stop() {
-        ProxyHolder.server?.close()
-        ProxyHolder.server = null
+        synchronized(ProxyHolder) {
+            ProxyHolder.server?.close()
+            ProxyHolder.server = null
+        }
         ProxyHolder.stopRequest?.invoke()
     }
 }
@@ -82,8 +84,9 @@ class ProxyService : Service() {
             val server = ProxyHolder.server
             if (server == null || System.currentTimeMillis() - server.lastActivity > IDLE_TIMEOUT_MS) {
                 server?.close()
-                ProxyHolder.server = null
-                stopSelf()
+                // Nur den eigenen Server austragen; ein gerade neu gestarteter bleibt (Start-Befehl folgt).
+                synchronized(ProxyHolder) { if (ProxyHolder.server === server) ProxyHolder.server = null }
+                if (ProxyHolder.server == null) stopSelf()
             } else {
                 handler.postDelayed(this, CHECK_INTERVAL_MS)
             }

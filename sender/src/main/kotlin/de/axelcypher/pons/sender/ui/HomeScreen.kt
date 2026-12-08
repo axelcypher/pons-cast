@@ -20,7 +20,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,7 +102,7 @@ fun BookmarkDialog(bookmark: Bookmark, onDismiss: () -> Unit, onRename: (String)
                 textStyle = MaterialTheme.typography.titleLarge,
             )
         },
-        confirmButton = { TextButton(onClick = { onRename(title) }) { Text("Speichern", style = MaterialTheme.typography.titleMedium) } },
-        dismissButton = { TextButton(onClick = onDelete) { Text("Löschen", style = MaterialTheme.typography.titleMedium) } },
+        confirmButton = { FlatButton("Speichern", { onRename(title) }) },
+        dismissButton = { FlatButton("Löschen", onDelete) },
     )
 }

@@ -11,6 +11,7 @@ import java.io.File
 import java.net.InetAddress
 import java.nio.file.Files
 import java.security.GeneralSecurityException
+import java.security.ProviderException
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -117,6 +118,15 @@ class StoreTest {
             override fun open(sealed: ByteArray): ByteArray = sealed
         }
         assertFalse(ReceiverStore(file, crashing).add(a))
+
+        // Übernommen aus dem Review (R1-M2): Laufzeitfehler des Keystores beim Laden ergibt eine leere Liste.
+        file.writeBytes(ByteArray(64) { 1 })
+        val providerFailure = object : Sealer {
+            override fun seal(plain: ByteArray): ByteArray = plain
+
+            override fun open(sealed: ByteArray): ByteArray = throw ProviderException("Keystore operation failed")
+        }
+        assertTrue(ReceiverStore(file, providerFailure).state.value.list.isEmpty())
         assertTrue(ReceiverStore(File(file.parentFile, "ok.bin"), TestSealer()).add(a))
     }
 

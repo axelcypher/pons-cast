@@ -1,6 +1,6 @@
 # 03 – Sender-App (Tablet, Handy)
 
-Status: Review
+Status: fertig (Review 8.0, [Bericht](../reviews/03-sender-attempt-1.md))
 Abhängig von: 01
 Komplexität: komplex
 

@@ -85,6 +85,7 @@ fun TvScreen(
             }
             is PairingState.Paired -> Panel(highlight = true) {
                 Text("Verbunden mit ${pairing.receiverName}.", style = MaterialTheme.typography.titleLarge)
+                pairing.warning?.let { ProblemText(it, Modifier.padding(top = 8.dp)) }
                 BigButton("Fertig", onPairingDone, Modifier.fillMaxWidth().padding(top = 12.dp))
             }
             is PairingState.Problem -> Panel {

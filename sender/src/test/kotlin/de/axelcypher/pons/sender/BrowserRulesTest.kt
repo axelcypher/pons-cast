@@ -4,6 +4,7 @@ import de.axelcypher.pons.sender.browser.AddressInput
 import de.axelcypher.pons.sender.browser.NavigationPolicy
 import de.axelcypher.pons.sender.browser.NavigationPolicy.Decision.ALLOW
 import de.axelcypher.pons.sender.browser.NavigationPolicy.Decision.BLOCK
+import de.axelcypher.pons.sender.browser.SharedText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -61,5 +62,28 @@ class BrowserRulesTest {
         assertEquals("192.0.2.10", NavigationPolicy.siteOf("192.0.2.10"))
         assertEquals("[2001:db8::1]", NavigationPolicy.siteOf("[2001:DB8::1]"))
         assertEquals(BLOCK, NavigationPolicy.decide("https://other.co.uk/", "https://example.co.uk/", isMainFrame = true, hasGesture = false, isRedirect = false))
+    }
+
+    @Test
+    fun `Adressen, die URI ablehnt, werden über URL gelesen`() {
+        // Übernommen aus dem Review (R1-N6), Erwartung umgedreht.
+        val pipe = "https://fonts.example.org/css?family=Roboto|Lato"
+        val page = "https://www.example.org/"
+        assertEquals(ALLOW, NavigationPolicy.decide(pipe, page, isMainFrame = true, hasGesture = true, isRedirect = false))
+        assertEquals(BLOCK, NavigationPolicy.decide("https://ads.example.net/x?a=1|2", page, isMainFrame = true, hasGesture = false, isRedirect = false))
+        assertEquals(ALLOW, NavigationPolicy.decide("https://www.example.org/a|b", page, isMainFrame = true, hasGesture = false, isRedirect = false))
+        assertEquals(ALLOW, NavigationPolicy.decide("https://my_cdn.example.org/x", page, isMainFrame = true, hasGesture = false, isRedirect = false))
+    }
+
+    @Test
+    fun `geteilter Text liefert die erste Webadresse`() {
+        assertEquals("https://youtu.be/dQw4w9WgXcQ?t=42", SharedText.firstUrl("Schau mal: https://youtu.be/dQw4w9WgXcQ?t=42"))
+        assertEquals("https://www.example.org/video", SharedText.firstUrl("Tolles Video (https://www.example.org/video)."))
+        assertEquals("HTTP://example.org/a", SharedText.firstUrl("HTTP://example.org/a b https://example.net/"))
+        assertNull(SharedText.firstUrl("kein Link hier"))
+        assertNull(SharedText.firstUrl("ftp://example.org/datei"))
+        assertNull(SharedText.firstUrl(null))
+        assertNull(SharedText.firstUrl("https://"))
+        assertNull(SharedText.firstUrl("https://example.org/" + "a".repeat(9_000)))
     }
 }

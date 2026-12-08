@@ -165,12 +165,15 @@ class ReceiverDiscovery(context: Context) : ReceiverLocator {
             }
 
             override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
-                put(serviceInfo, serviceInfo.host)
+                // Nach stop() kein Eintrag mehr: die Adresse könnte schon veraltet sein.
+                synchronized(lock) { if (this@ReceiverDiscovery.listener != null) put(serviceInfo, serviceInfo.host) }
                 done()
             }
         }
         runCatching { manager.resolveService(next, listener) }.onFailure {
+            // Synchron gescheitert: mit dem nächsten weitermachen, die Warteschlange nicht liegen lassen.
             resolving = false
+            drainLegacy(manager)
         }
     }
 

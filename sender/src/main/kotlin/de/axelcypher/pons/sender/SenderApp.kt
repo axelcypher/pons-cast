@@ -54,7 +54,7 @@ class AppGraph(context: Context) {
     private val transports = TransportFactory { HttpTransport(HttpTransport.baseUrl(it.address, it.port)) }
 
     val cast = CastController(identity, { receivers.state.value.selected }, discovery, transports, AndroidProxyHost(app), scope)
-    val pairing = PairingController(identity, transports, receivers::add, scope)
+    val pairing = PairingController(identity, transports, { receivers.add(it) }, scope)
     val updates = UpdateController(app, scope)
     val detector = VideoDetector()
 

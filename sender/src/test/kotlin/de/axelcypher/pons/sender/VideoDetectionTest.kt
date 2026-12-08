@@ -118,4 +118,21 @@ class VideoDetectionTest {
         assertTrue(detector.candidates.value.isEmpty())
         assertNull(detector.pagePositionMs())
     }
+
+    @Test
+    fun `Seitenwechsel ohne Neuladen vergisst das alte Video, Neues kurz davor bleibt`() {
+        // Übernommen aus dem Review (R1-M1), Erwartung umgedreht.
+        detector.onRequest("https://cdn.example.org/folge-1/master.m3u8", emptyMap())
+        detector.onPageReport("""{"src":"https://cdn.example.org/folge-1/master.m3u8","time":120}""")
+        now += 10_000
+        detector.onRequest("https://cdn.example.org/folge-2/master.m3u8", emptyMap())
+        now += 500
+        detector.navigated()
+        detector.onRequest("https://cdn.example.org/folge-2/audio.mp4", emptyMap())
+        assertEquals(
+            listOf("https://cdn.example.org/folge-2/master.m3u8", "https://cdn.example.org/folge-2/audio.mp4"),
+            detector.candidates.value.map { it.url },
+        )
+        assertNull(detector.pagePositionMs())
+    }
 }

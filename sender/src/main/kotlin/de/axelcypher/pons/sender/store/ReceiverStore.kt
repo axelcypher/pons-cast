@@ -82,6 +82,9 @@ class ReceiverStore(private val file: File, private val sealer: Sealer) {
             Receivers()
         } catch (_: IllegalArgumentException) {
             Receivers()
+        } catch (_: RuntimeException) {
+            // Keystore-Laufzeitfehler (ProviderException o. Ä.) beim App-Start: neu koppeln statt abstürzen.
+            Receivers()
         }
     }
 

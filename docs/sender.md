@@ -37,6 +37,9 @@ Steuerung gegen eine echte `ReceiverEngine`).
   Seite laufen über `onShowCustomView`. Stürzt der Renderer ab, wird die WebView ersetzt.
 - Drehen und Tastatur starten die Activity nicht neu (`configChanges`), sonst ginge die Seite
   verloren.
+- **Teilen-Ziel:** „Teilen“ aus einer anderen App (`ACTION_SEND`, `text/plain`) öffnet die erste
+  http(s)-Adresse im Text (`SharedText.firstUrl`, z. B. „Titel https://…“) im Browser. Bei einem
+  YouTube-Link erscheint dort der YouTube-Knopf.
 
 ## Werbefilter
 
@@ -81,6 +84,9 @@ Zwei Quellen, beide unvertrauenswürdig ([`VideoDetector`](../sender/src/main/ko
 Prüfungen: Meldungen höchstens 32 KiB, höchstens 8 Quellen, `blob:`/`data:` verworfen, jede
 Adresse muss `Validation.requireUrl` bestehen, Referer nur als http(s)-Adresse ohne Steuerzeichen,
 höchstens 30 Kandidaten je Seite (die schlechtesten fallen weg). Neue Seite = neue Liste.
+Wechselt eine Seite ohne Neuladen die Adresse (`pushState`, `doUpdateVisitedHistory`), fallen die
+Kandidaten weg, die älter als 2 s sind, samt Position (`VideoDetector.navigated`); was kurz vor
+dem Wechsel kam, gehört oft schon zur neuen Ansicht.
 
 Rangfolge: Manifest (HLS/DASH) vor Datei vor Vermutung; dann vom `<video>` bestätigt; dann das
 zuerst gesehene (die Master-Playlist kommt vor den Varianten). Bei mehreren Kandidaten zeigt die
@@ -96,7 +102,8 @@ von der zuletzt gemeldeten Position eines `<video>` auf der Seite.
   Seite (ohne Steuerzeichen, höchstens 300 Zeichen) und Startposition. Ein zu langes Cookie fällt
   weg (der Proxy schickt es trotzdem). Danach pausiert die Seite und die Fernbedienung erscheint.
 - **YouTube:** Ist die Seite ein YouTube-Video (`YouTubeLinks.videoId`), heißt der Knopf „In
-  YouTube auf dem Fernseher abspielen“ und schickt `youtube` (`OpenYouTube`) mit der Position. Die
+  YouTube auf dem Fernseher abspielen“ und schickt `youtube` (`OpenYouTube`) mit der Position des
+  Players, sonst der Zeitangabe im Link (`?t=90`, `PlayBuilder.youTubeStartMs`). Die
   Fernbedienung zeigt dann nur den Hinweis, mit der TV-Fernbedienung zu steuern, und fragt keinen
   Zustand ab.
 - Befehle laufen nacheinander. Bei einem Netzfehler sucht der Controller die Adresse des
@@ -131,7 +138,7 @@ Stopp, Titel und Zustand. Solange sie sichtbar ist und die App vorn ist, fragt s
   (`KeystoreSealer`). Fehlt der Schlüssel oder ist die Datei kaputt, beginnt die Liste leer.
   „Entfernen“ schickt `forget` (so gut es geht) und löscht lokal. Speichern läuft im Hintergrund
   und wirft nie: Scheitert es (Speicher voll, Keystore-Schlüssel ungültig), gilt die Änderung bis
-  zum Schließen der App und ein Hinweis erscheint.
+  zum Schließen der App und ein Hinweis erscheint (auch nach dem Koppeln).
 - Die Sender-ID wird einmal erzeugt (SharedPreferences), der Name ist das Gerätemodell.
 
 ## Transport

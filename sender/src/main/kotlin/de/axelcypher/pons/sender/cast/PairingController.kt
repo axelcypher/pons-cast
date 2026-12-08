@@ -27,7 +27,8 @@ sealed interface PairingState {
     /** Die PIN vom Fernseher eingeben; [problem] nach einer falschen Eingabe. */
     data class NeedPin(val receiverName: String, val problem: String? = null) : PairingState
 
-    data class Paired(val receiverName: String) : PairingState
+    /** Gekoppelt; [warning], wenn das Speichern scheiterte (gilt dann nur bis zum Schließen der App). */
+    data class Paired(val receiverName: String, val warning: String? = null) : PairingState
 
     data class Problem(val receiverName: String, val message: String) : PairingState
 }
@@ -40,7 +41,8 @@ sealed interface PairingState {
 class PairingController(
     private val identity: SenderIdentity,
     private val transports: TransportFactory,
-    private val onPaired: (PairedReceiver) -> Unit,
+    /** Speichert den neuen Fernseher (läuft auf [io]); `false`, wenn das Speichern scheiterte. */
+    private val onPaired: (PairedReceiver) -> Boolean,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
@@ -72,8 +74,8 @@ class PairingController(
             try {
                 val paired = withContext(io) { current.confirmPairing(started, pin) }
                 pending = null
-                onPaired(paired)
-                mutableState.value = PairingState.Paired(paired.name)
+                val saved = withContext(io) { onPaired(paired) }
+                mutableState.value = PairingState.Paired(paired.name, Problems.SAVE_FAILED.takeUnless { saved })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ProtocolException) {

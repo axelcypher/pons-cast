@@ -331,7 +331,7 @@ class ControllerTest {
     fun `Kopplung mit falscher und richtiger PIN`() = runTest {
         val tv = Tv()
         val paired = mutableListOf<PairedReceiver>()
-        val pairing = PairingController(senderIdentity, tv.transports, { paired += it }, this, StandardTestDispatcher(testScheduler))
+        val pairing = PairingController(senderIdentity, tv.transports, { paired += it; true }, this, StandardTestDispatcher(testScheduler))
 
         pairing.begin(tv.found)
         advanceUntilIdle()
@@ -369,5 +369,17 @@ class ControllerTest {
         assertNull(Problems.ofStatus(Status(PlaybackState.PLAYING)))
         assertTrue(Problems.of(IOException()).contains("WLAN"))
         assertTrue(Problems.of(IllegalStateException()).isNotBlank())
+    }
+
+    @Test
+    fun `Kopplung mit Speicherfehler meldet das`() = runTest {
+        val tv = Tv()
+        val pairing = PairingController(senderIdentity, tv.transports, { false }, this, StandardTestDispatcher(testScheduler))
+        val pin = tv.engine.openPairing()
+        pairing.begin(tv.found)
+        advanceUntilIdle()
+        pairing.confirm(pin)
+        advanceUntilIdle()
+        assertEquals(PairingState.Paired("Wohnzimmer", Problems.SAVE_FAILED), pairing.state.value)
     }
 }

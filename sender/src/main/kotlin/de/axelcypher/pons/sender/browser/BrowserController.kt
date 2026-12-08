@@ -184,6 +184,10 @@ class BrowserController(
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            val previous = mutableState.value.url
+            if (!isReload && url != null && previous != null && url.substringBefore('#') != previous.substringBefore('#')) {
+                detector.navigated()
+            }
             mutableState.update { it.copy(url = url ?: it.url, canGoBack = view.canGoBack(), canGoForward = view.canGoForward()) }
         }
 
