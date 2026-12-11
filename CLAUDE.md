@@ -50,3 +50,28 @@ dem gemeinsamen Protokoll. Überblick: [docs/architecture.md](docs/architecture.
 - Logik gehört in testbare Klassen ohne Android (`protocol`, reine Teile von `update`); Activities,
   Services und Compose sind Klebstoff.
 - **Prüfungen vor jedem Commit:** `./gradlew lint testDebugUnitTest :protocol:test :dist:assembleDebug`
+
+## CI: lokal prüfen, einmal pushen, nur grün mergen (verbindlich seit 11.12.2026)
+
+Agenten pushen mit dem Konto des Auftraggebers; jeder rote **oder abgebrochene** CI-Lauf geht
+als Mail an ihn. Branch-Schutz mit Pflicht-Checks gibt es nicht, die Regel hängt an jedem
+Agenten.
+
+- **Vor jedem Push lokal prüfen**, mit den Prüfungen oben. Was im Container nicht läuft (etwa
+  Windows-Teile), vor dem Push nennen und im CI-Lauf abwarten.
+- **Commits sammeln und einmal pushen.** Ein weiterer Push kann den laufenden Lauf abbrechen
+  (`cancel-in-progress`), auch das gibt eine Mail.
+- **Nie Commit und Merge direkt nacheinander.** Gemergt wird erst, wenn alle Checks des letzten
+  Commits grün sind.
+- Werkzeugversionen in der CI pinnen (Actions, Toolchains, SDKs).
+
+## Windows-PC des Auftraggebers
+
+- Repositories liegen dort **nur unter `F:\Repositories\GitHub\<repo>`**. Direkt unter
+  `F:\Repositories` sind Repositories verboten, auch temporäre Klone, Test-Klone und Worktrees.
+  Vor jedem `git clone`, `gh repo clone` oder `git worktree add` den Zielpfad ausschreiben, auch
+  in Anweisungen an andere Sitzungen; Pfade nie raten.
+- Der PC hat kein Wake-on-LAN. Eingeschaltet wird er über Home Assistant (Homelab-Doku im
+  Obsidian-Vault), danach meldet sich der Auftraggeber selbst an.
+- Bei Fragen zum Homelab zuerst die Doku im Vault (`homelab-docs/`) lesen, Logs zuerst über den
+  zentralen Logserver, erst danach auf den Systemen selbst nachsehen.
