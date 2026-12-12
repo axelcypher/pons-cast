@@ -1,7 +1,7 @@
 name: CI
 
 # Ruft den Standard-Workflow der Gruppe aus axelcypher/ci-workflows auf (Regeln: homelab-docs, GitHub-Repos nach Gruppen).
-# PR -> Prüfungen und Testbuild · Push dev -> Testbuild · Push main -> Prüfungen · Tag -> Release
+# PR -> Prüfungen und Testbuild · Push dev -> Testbuild · Push main -> Prüfungen, mit neuer VERSION Release (release-on-main)
 # In Repos namens template-* läuft nichts.
 
 on:
@@ -13,8 +13,10 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Läufe auf main nie abbrechen (eigene Gruppe je Commit): Ein abgebrochener Release-Lauf legte das Release
+  # sonst auf den nächsten Commit.
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: write
@@ -30,4 +32,6 @@ jobs:
       module: dist
       # protocol ist reines Kotlin (JVM) und hat deshalb test statt testDebugUnitTest.
       check-tasks: lint testDebugUnitTest :protocol:test
+      # Merge dev -> main mit neuer VERSION ist das Release (VERSION 0.0.0 noch nicht): Tag und Release legt der Workflow an.
+      release-on-main: true
     secrets: inherit
