@@ -3,7 +3,8 @@
 Code: `sender/` (Paket `de.axelcypher.pons.sender`). Ein einfacher Browser mit Werbefilter; erkennt
 er ein Video, schickt er es mit einem Tipp an den gekoppelten Fernseher und wird zur
 Fernbedienung. Zielgruppe: ältere Nutzerin ohne Technikbezug, großes Tablet im Hochformat, dazu
-ein Handy. Alle Bedienelemente sind mindestens 64 dp hoch, Texte ohne Fachbegriffe.
+ein Handy. Texte ohne Fachbegriffe; Knöpfe 40 dp hoch mit 48 dp Trefferfläche (Designsystem, siehe
+„Oberfläche“).
 
 ## Aufbau
 
@@ -21,15 +22,45 @@ ein Handy. Alle Bedienelemente sind mindestens 64 dp hoch, Texte ohne Fachbegrif
 | Proxy-Modus | `proxy/ProxyServer.kt`, `proxy/HlsRewriter.kt`, `proxy/LocalAddress.kt`, `proxy/ProxyService.kt` | Dienst ja |
 | Speicher | `store/ReceiverStore.kt`, `store/KeystoreSealer.kt`, `store/Bookmarks.kt` | Keystore ja |
 | Update | `update/UpdateController.kt` | ja |
-| Oberfläche | `ui/*.kt`, `MainActivity.kt`, `SenderApp.kt` (Verdrahtung) | ja |
+| Oberfläche | `Theme.kt`, `ui/*.kt`, `MainActivity.kt`, `SenderApp.kt` (Verdrahtung) | ja |
 
 Alles ohne Android hat JVM-Tests in `sender/src/test` (Proxy und Transport über echte Sockets,
 Steuerung gegen eine echte `ReceiverEngine`).
 
+## Oberfläche (Latinum Glas)
+
+Design nach docs/design.md und den freigegebenen Mockups (Schritt 07). Alle Werte stehen in
+`Theme.kt`: `PonsColors` (Text `#F2F2F2`, Flächen Weiß 4/8/12/16 %, Ränder, Dialogfläche
+`#0C0C0C` 95 %, gedämpfte Statusfarben), `PonsDimens` (Knopf 40, Symbolknopf 40, Feld 40/48,
+Ecken 12/16/20, Kachel 72, PIN-Feld 40 × 48, Abstände 12/16) und `PonsType` (Roboto 15, Nebentext
+13, Knopf 14/500, Kartentitel 15/600, Seitentitel 20/600, Abschnittskopf 12/600). Bausteine in
+`ui/Components.kt` (`PonsButton` weiß/Fläche/Text, `PonsIconButton`, `Panel`, `Banner`,
+`PonsDialog`, `ProgressBar`, `PageColumn`), Liniensymbole als eigene Vektoren in `ui/Icons.kt`
+(Pfade der Mockups, Strich 1.6, runde Enden; nur der Stern einer gemerkten Seite ist gefüllt).
+Compose erweitert die Trefferfläche kleiner Knöpfe selbst auf 48 dp.
+
+- **Hintergrund:** Theme `Theme.Pons` (`res/values/themes.xml`) mit `windowShowWallpaper` zeigt
+  das Hintergrundbild des Systems. Den Schleier `#161616` legt `MainActivity` als Fensterhintergrund
+  darüber: ab Android 12 mit Unschärfe hinter dem Fenster (`setBackgroundBlurRadius`), solange
+  `WindowManager` sie meldet (`addCrossWindowBlurEnabledListener`, z. B. aus im Energiesparmodus),
+  dann 72 %; ohne Unschärfe 88 %. Bis zum ersten Bild gilt der dichte Schleier aus dem Theme.
+  **Kein `windowIsTranslucent`:** Das Hintergrundbild ist eine eigene Ebene unter dem Fenster und
+  braucht nur eine nicht deckende Fensterfläche; mit `windowIsTranslucent` schiene stattdessen die
+  vorige App (etwa der Launcher mit Symbolen) durch, und sie bliebe im Hintergrund aktiv.
+- Die WebView bleibt undurchsichtig (Seiteninhalt); auf der Startseite ist sie nur unsichtbar
+  (`View.INVISIBLE`), damit der Hintergrund durchscheint und die geladene Seite erhalten bleibt.
+- **Leiste:** schmal (< 600 dp) zwei Zeilen: Start/Zurück/Vor und rechts der Knopf „Fernseher“
+  mit Symbol, darunter das Adressfeld mit Neu laden und Stern im Feld (blenden sich aus, solange
+  das Feld aktiv ist). Breit (Tablet) eine Zeile. Fernseher-Seite und Fernbedienung sind auf dem
+  Tablet höchstens 560 dp breit und mittig.
+- Fehler stehen als rote Banner (12 % Fläche, 30 % Rand), der Zustand der Wiedergabe mit farbigem
+  Punkt (läuft grün, lädt/sendet blau, Fehler rot, sonst grau).
+- Status- und Navigationsleiste sind durchsichtig mit hellen Symbolen (`SystemBarStyle.dark`).
+
 ## Browser
 
 - Adressleiste: Adresse oder Suchwort; Suche über DuckDuckGo (`kl=de-de`, ohne Konto). Startseite
-  mit großen Kacheln für Lesezeichen (Stern = merken, langes Drücken = umbenennen/löschen),
+  mit Kacheln (72 dp hoch) für Lesezeichen (Stern = merken, langes Drücken = umbenennen/löschen),
   gespeichert als JSON in den SharedPreferences.
 - **Gemeinsame Lesezeichen vom Fernseher** (Schritt 05): Oben auf der Startseite steht die Gruppe
   „Vom Fernseher“ mit der Liste des gewählten Fernsehers (Befehl `bookmarks`, docs/protocol.md).
@@ -46,7 +77,7 @@ Steuerung gegen eine echte `ReceiverEngine`).
   lassen die gemerkte Liste stehen. Geändert wird die Liste nur am Fernseher; langes Drücken
   erklärt das. Eigene Lesezeichen mit derselben Adresse erscheinen nur einmal (oben); der
   Erklär-Dialog bietet dann „Eigenes löschen“ an. Solange kein Fernseher gekoppelt ist, steht oben
-  auf der Startseite ein großer Knopf „Fernseher verbinden“ (der Knopf „Fernseher“ in der Leiste
+  auf der Startseite eine Karte mit dem Knopf „Fernseher verbinden“ (der Knopf „Fernseher“ in der Leiste
   allein war im ersten Test schwer zu finden).
 - WebView: JavaScript und DOM-Speicher an, Datei- und Content-Zugriff aus, Mixed Content aus,
   Drittanbieter-Cookies an (viele Player brauchen sie), Schrift folgt der Systemgröße. Kamera,
@@ -150,7 +181,7 @@ Stopp, Titel und Zustand. Solange sie sichtbar ist und die App vorn ist, fragt s
   gefundenen Adressen, weil sie im Hintergrund veralten können. Gespeichert wird die
   Empfänger-ID, die Adresse wird jedes Mal neu gesucht (höchstens 6 s).
 - Koppeln: Am Fernseher „Koppeln“ drücken, im Sender den Namen antippen (`startPairing`), PIN in
-  sechs große Ziffernfelder (`confirmPairing`). Falsche PIN: Die begonnene Kopplung verfällt am
+  sechs Ziffernfelder 40 × 48 dp (`confirmPairing`). Falsche PIN: Die begonnene Kopplung verfällt am
   Fernseher, der Sender beginnt selbst neu, die Nutzerin gibt nur die Zahl noch einmal ein.
 - Gekoppelte Fernseher (`PairedReceiver` samt Kanalschlüssel) liegen in
   `noBackupFilesDir/receivers.bin`, verschlüsselt mit AES-256-GCM, Schlüssel im Android Keystore

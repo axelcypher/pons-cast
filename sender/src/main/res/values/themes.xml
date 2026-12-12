@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Latinum Glas (docs/sender.md, Oberfläche): Hintergrundbild des Systems unter einem Schleier.
+        Kein windowIsTranslucent: Dann schiene die vorige App (etwa der Launcher mit seinen Symbolen)
+        durch statt nur des Hintergrundbilds. Die Unschärfe ab Android 12 braucht nur eine nicht
+        deckende Fensterfläche; MainActivity setzt Schleier und Unschärfe zur Laufzeit.
+    -->
+    <style name="Theme.Pons" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@color/pons_veil_dense</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+    </style>
+</resources>

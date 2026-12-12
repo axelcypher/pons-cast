@@ -5,18 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,10 +24,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import de.axelcypher.pons.protocol.PairedReceiver
 import de.axelcypher.pons.protocol.Pin
+import de.axelcypher.pons.sender.PonsColors
+import de.axelcypher.pons.sender.PonsDimens
+import de.axelcypher.pons.sender.PonsType
 import de.axelcypher.pons.sender.cast.FoundReceiver
 import de.axelcypher.pons.sender.cast.PairingState
 import de.axelcypher.pons.sender.update.UpdateState
@@ -55,16 +56,13 @@ fun TvScreen(
     onUpdate: () -> Unit,
     onBack: () -> Unit,
 ) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Text("Fernseher", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+    PageColumn {
+        PageTitle("Fernseher")
 
         if (needsLocalNetwork) {
             Panel(highlight = true) {
-                Text("Pons Cast muss Geräte im WLAN sehen dürfen, um den Fernseher zu finden.", style = MaterialTheme.typography.titleLarge)
-                BigButton("Erlauben", onAllowLocalNetwork, Modifier.fillMaxWidth().padding(top = 12.dp))
+                CardTitle("Pons Cast muss Geräte im WLAN sehen dürfen, um den Fernseher zu finden.")
+                PonsButton("Erlauben", onAllowLocalNetwork, Modifier.fillMaxWidth(), kind = ButtonKind.PRIMARY, icon = PonsIcons.Wifi)
             }
         }
 
@@ -74,31 +72,37 @@ fun TvScreen(
                 NewReceiver(found, needsLocalNetwork, onBeginPairing)
             }
             is PairingState.Working -> Panel {
-                Text("Verbinde mit ${pairing.receiverName} …", style = MaterialTheme.typography.titleLarge)
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                CardTitle("Verbinde mit ${pairing.receiverName} …")
+                ProgressBar()
             }
             is PairingState.NeedPin -> Panel(highlight = true) {
-                Text("Bitte die Zahl eingeben, die der Fernseher zeigt.", style = MaterialTheme.typography.titleLarge)
-                pairing.problem?.let { ProblemText(it, Modifier.padding(top = 8.dp)) }
-                PinField(onPin, Modifier.padding(top = 16.dp))
-                BigButton("Abbrechen", onPairingDone, Modifier.fillMaxWidth().padding(top = 16.dp), primary = false)
+                CardTitle("Bitte die Zahl eingeben, die der Fernseher zeigt.")
+                pairing.problem?.let { Banner(it) }
+                PinField(onPin)
+                PonsButton("Abbrechen", onPairingDone, Modifier.fillMaxWidth())
             }
             is PairingState.Paired -> Panel(highlight = true) {
-                Text("Verbunden mit ${pairing.receiverName}.", style = MaterialTheme.typography.titleLarge)
-                pairing.warning?.let { ProblemText(it, Modifier.padding(top = 8.dp)) }
-                BigButton("Fertig", onPairingDone, Modifier.fillMaxWidth().padding(top = 12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(PonsIcons.Ok, contentDescription = null, tint = PonsColors.Ok, modifier = Modifier.size(PonsDimens.Icon))
+                    CardTitle("Verbunden mit ${pairing.receiverName}.", Modifier.weight(1f))
+                }
+                pairing.warning?.let { Banner(it) }
+                PonsButton("Fertig", onPairingDone, Modifier.fillMaxWidth(), kind = ButtonKind.PRIMARY)
             }
             is PairingState.Problem -> Panel {
-                ProblemText(pairing.message)
-                BigButton("Zurück", onPairingDone, Modifier.fillMaxWidth().padding(top = 12.dp), primary = false)
+                Banner(pairing.message)
+                PonsButton("Zurück", onPairingDone, Modifier.fillMaxWidth(), icon = PonsIcons.Back)
             }
         }
 
         Panel {
-            Text("Pons Cast $versionLabel", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PonsDimens.Gap)) {
+                Icon(PonsIcons.App, contentDescription = null, modifier = Modifier.size(24.dp))
+                SubText("Pons Cast $versionLabel")
+            }
             UpdateInfo(update, onUpdate)
         }
-        BigButton("Zurück", onBack, Modifier.fillMaxWidth(), primary = false)
+        PonsButton("Zurück", onBack, Modifier.fillMaxWidth(), icon = PonsIcons.Back)
     }
 }
 
@@ -106,17 +110,23 @@ fun TvScreen(
 private fun PairedList(paired: List<PairedReceiver>, selectedId: String?, onSelect: (PairedReceiver) -> Unit, onRemove: (PairedReceiver) -> Unit) {
     val active = paired.firstOrNull { it.id == selectedId } ?: paired.first()
     Panel {
-        Text("Verbundene Fernseher", style = MaterialTheme.typography.titleLarge)
+        CardTitle("Verbundene Fernseher")
         paired.forEach { receiver ->
-            Column(Modifier.padding(top = 16.dp)) {
-                Text(
-                    receiver.name + if (receiver.id == active.id) " (wird benutzt)" else "",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = if (receiver.id == active.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                )
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (receiver.id != active.id) BigButton("Benutzen", { onSelect(receiver) }, Modifier.weight(1f))
-                    BigButton("Entfernen", { onRemove(receiver) }, Modifier.weight(1f), primary = false)
+            val isActive = receiver.id == active.id
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HorizontalDivider(color = PonsColors.Divider, modifier = Modifier.padding(bottom = 2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(PonsIcons.Tv, contentDescription = null, modifier = Modifier.size(PonsDimens.Icon))
+                    Text(
+                        receiver.name,
+                        style = PonsType.Body.copy(fontSize = 16.sp, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal),
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (isActive) Badge("wird benutzt", PonsColors.Ok)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PonsDimens.Gap)) {
+                    if (!isActive) PonsButton("Benutzen", { onSelect(receiver) }, Modifier.weight(1f), kind = ButtonKind.PRIMARY)
+                    PonsButton("Entfernen", { onRemove(receiver) }, Modifier.weight(1f))
                 }
             }
         }
@@ -126,29 +136,21 @@ private fun PairedList(paired: List<PairedReceiver>, selectedId: String?, onSele
 @Composable
 private fun NewReceiver(found: List<FoundReceiver>, needsLocalNetwork: Boolean, onBeginPairing: (FoundReceiver) -> Unit) {
     Panel {
-        Text("Neuen Fernseher verbinden", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "1. Am Fernseher Pons Cast öffnen und „Koppeln“ drücken.\n2. Hier den Namen des Fernsehers antippen.",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(top = 8.dp),
-        )
+        CardTitle("Neuen Fernseher verbinden")
+        Text("1. Am Fernseher Pons Cast öffnen und „Koppeln“ drücken.\n2. Hier den Namen des Fernsehers antippen.", style = PonsType.Body)
         if (found.isEmpty()) {
-            Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!needsLocalNetwork) CircularProgressIndicator(Modifier.size(28.dp))
-                Text(
-                    if (needsLocalNetwork) "Suche ist erst nach der Erlaubnis möglich." else "Suche Fernseher im WLAN …",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PonsDimens.Gap)) {
+                if (!needsLocalNetwork) Spinner()
+                SubText(if (needsLocalNetwork) "Suche ist erst nach der Erlaubnis möglich." else "Suche Fernseher im WLAN …")
             }
         }
         found.forEach { receiver ->
-            BigButton(receiver.name, { onBeginPairing(receiver) }, Modifier.fillMaxWidth().padding(top = 12.dp))
+            PonsButton(receiver.name, { onBeginPairing(receiver) }, Modifier.fillMaxWidth(), kind = ButtonKind.PRIMARY, icon = PonsIcons.Tv)
         }
     }
 }
 
-/** Sechs große Ziffernfelder; meldet die PIN, sobald alle Ziffern da sind. */
+/** Sechs Ziffernfelder 40 × 48 (passen aufs Handy); meldet die PIN, sobald alle Ziffern da sind. */
 @Composable
 private fun PinField(onComplete: (String) -> Unit, modifier: Modifier = Modifier) {
     var pin by remember { mutableStateOf("") }
@@ -172,15 +174,15 @@ private fun PinField(onComplete: (String) -> Unit, modifier: Modifier = Modifier
                     val current = index == pin.length
                     Box(
                         Modifier
-                            .size(width = 52.dp, height = 72.dp)
+                            .size(width = PonsDimens.PinWidth, height = PonsDimens.PinHeight)
                             .border(
-                                width = if (current) 3.dp else 2.dp,
-                                color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                shape = RoundedCornerShape(12.dp),
+                                width = if (current) 2.dp else 1.dp,
+                                color = if (current) PonsColors.Text else PonsColors.PinLine,
+                                shape = RoundedCornerShape(PonsDimens.PinCorner),
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(pin.getOrNull(index)?.toString().orEmpty(), style = MaterialTheme.typography.headlineMedium)
+                        Text(pin.getOrNull(index)?.toString().orEmpty(), style = PonsType.Pin)
                     }
                 }
             }
@@ -192,15 +194,16 @@ private fun PinField(onComplete: (String) -> Unit, modifier: Modifier = Modifier
 private fun UpdateInfo(update: UpdateState, onUpdate: () -> Unit) {
     when (update) {
         UpdateState.None -> Unit
-        is UpdateState.Available -> BigButton("Neue Version ${update.versionName} installieren", onUpdate, Modifier.fillMaxWidth().padding(top = 12.dp))
+        is UpdateState.Available ->
+            PonsButton("Neue Version ${update.versionName} installieren", onUpdate, Modifier.fillMaxWidth(), kind = ButtonKind.PRIMARY, icon = PonsIcons.Download)
         is UpdateState.Downloading -> {
-            Text("Update wird geladen … ${update.percent} %", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-            LinearProgressIndicator(progress = { update.percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            Text("Update wird geladen … ${update.percent} %", style = PonsType.Body)
+            ProgressBar(progress = { update.percent / 100f })
         }
         UpdateState.NeedsPermission -> {
-            Text("Bitte in den Einstellungen erlauben, dass Pons Cast Updates installiert.", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-            BigButton("Einstellungen öffnen", onUpdate, Modifier.fillMaxWidth().padding(top = 12.dp))
+            Text("Bitte in den Einstellungen erlauben, dass Pons Cast Updates installiert.", style = PonsType.Body)
+            PonsButton("Einstellungen öffnen", onUpdate, Modifier.fillMaxWidth(), kind = ButtonKind.PRIMARY, icon = PonsIcons.Settings)
         }
-        is UpdateState.Failed -> ProblemText(update.message, Modifier.padding(top = 12.dp))
+        is UpdateState.Failed -> Banner(update.message)
     }
 }

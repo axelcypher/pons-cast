@@ -263,7 +263,7 @@ class BrowserController(
             val host = (url.host ?: "").filter { it.isLetterOrDigit() || it == '.' || it == '-' }
             val html = """
                 <!doctype html><html lang="de"><head><meta name="viewport" content="width=device-width,initial-scale=1">
-                <style>body{background:#0f0f14;color:#ececf1;font:20px sans-serif;padding:32px}b{color:#7c5cff}</style></head>
+                <style>body{background:#161616;color:#f2f2f2;font:15px/1.45 Roboto,sans-serif;padding:16px}h1{font-size:20px;font-weight:600}b{font-weight:600;color:#f2f2f2}p{color:#a6a6a6}</style></head>
                 <body><h1>Gesperrt</h1><p><b>$host</b> steht auf der Liste für Werbung und Tracker.</p>
                 <p>Mit dem Pfeil oben links geht es zurück.</p></body></html>
             """.trimIndent()

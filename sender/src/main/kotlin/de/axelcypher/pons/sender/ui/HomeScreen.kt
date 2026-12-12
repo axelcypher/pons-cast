@@ -1,24 +1,24 @@
 package de.axelcypher.pons.sender.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,9 +27,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import de.axelcypher.pons.protocol.SharedBookmark
+import de.axelcypher.pons.sender.PonsColors
+import de.axelcypher.pons.sender.PonsDimens
+import de.axelcypher.pons.sender.PonsType
 import de.axelcypher.pons.sender.store.Bookmark
 
 /**
@@ -52,36 +60,33 @@ fun HomeScreen(
     var explaining by remember { mutableStateOf<SharedBookmark?>(null) }
     val own = remember(bookmarks, shared) { ownWithoutShared(bookmarks, shared) }
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 170.dp),
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        columns = GridCells.Adaptive(minSize = PonsDimens.TileMinWidth),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = PonsDimens.PageMargin, end = PonsDimens.PageMargin, top = 8.dp, bottom = PonsDimens.PageMargin),
+        horizontalArrangement = Arrangement.spacedBy(PonsDimens.Gap),
+        verticalArrangement = Arrangement.spacedBy(PonsDimens.Gap),
     ) {
         if (needsTv) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Panel(highlight = true) {
-                    Text("Noch kein Fernseher verbunden", style = MaterialTheme.typography.titleLarge)
-                    BigButton("Fernseher verbinden", onTv, Modifier.fillMaxWidth().padding(top = 12.dp))
+                    CardTitle("Noch kein Fernseher verbunden")
+                    PonsButton("Fernseher verbinden", onTv, Modifier.fillMaxWidth(), kind = ButtonKind.PRIMARY, icon = PonsIcons.Tv)
                 }
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(Modifier.padding(bottom = 8.dp)) {
-                Text("Startseite", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                Text(
-                    homeHint(hasShared = shared.isNotEmpty(), hasOwn = own.isNotEmpty()),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Column {
+                PageTitle("Startseite")
+                SubText(homeHint(hasShared = shared.isNotEmpty(), hasOwn = own.isNotEmpty()), Modifier.padding(top = 2.dp))
             }
         }
         if (shared.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Vom Fernseher") }
+            item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader("Vom Fernseher", PonsIcons.Tv) }
             items(shared, key = { "tv:" + it.id }) { bookmark ->
                 BookmarkTile(bookmark.title, onClick = { onOpen(bookmark.url) }, onLongClick = { explaining = bookmark })
             }
             if (own.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Eigene Lesezeichen") }
+                item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader("Eigene Lesezeichen", PonsIcons.Star) }
             }
         }
         items(own, key = { "own:" + it.url }) { bookmark ->
@@ -99,22 +104,21 @@ fun HomeScreen(
     explaining?.let { sharedBookmark ->
         // Ein eigenes Lesezeichen mit derselben Adresse ist ausgeblendet; hier bleibt es löschbar.
         val ownCopy = bookmarks.firstOrNull { it.url == sharedBookmark.url }
-        AlertDialog(
-            onDismissRequest = { explaining = null },
-            title = { Text("Lesezeichen vom Fernseher") },
-            text = {
-                Text(
-                    "Diese Lesezeichen kommen vom Fernseher und erscheinen auf allen verbundenen Geräten. " +
-                        "Geändert werden sie am Fernseher." +
-                        if (ownCopy != null) " Diese Seite ist zusätzlich als eigenes Lesezeichen gemerkt." else "",
-                    style = MaterialTheme.typography.titleMedium,
-                )
+        PonsDialog(
+            onDismiss = { explaining = null },
+            title = "Lesezeichen vom Fernseher",
+            buttons = {
+                ownCopy?.let { own -> DialogButton("Eigenes löschen") { onDelete(own); explaining = null } }
+                DialogButton("OK") { explaining = null }
             },
-            confirmButton = { FlatButton("OK", { explaining = null }) },
-            dismissButton = ownCopy?.let { own ->
-                { FlatButton("Eigenes löschen", { onDelete(own); explaining = null }) }
-            },
-        )
+        ) {
+            Text(
+                "Diese Lesezeichen kommen vom Fernseher und erscheinen auf allen verbundenen Geräten. " +
+                    "Geändert werden sie am Fernseher." +
+                    if (ownCopy != null) " Diese Seite ist zusätzlich als eigenes Lesezeichen gemerkt." else "",
+                style = PonsType.Body,
+            )
+        }
     }
 }
 
@@ -132,25 +136,23 @@ internal fun homeHint(hasShared: Boolean, hasOwn: Boolean): String =
         else -> "Antippen zum Öffnen. Mit dem Stern lassen sich eigene Seiten dazu merken."
     }
 
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
-}
-
+/** Kachel 72 hoch, Ecken 16, Fläche 8 % mit Rand 10 %. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BookmarkTile(title: String, onClick: () -> Unit, onLongClick: () -> Unit) {
-    Card(
-        modifier = Modifier
+    val shape = RoundedCornerShape(PonsDimens.CardCorner)
+    Box(
+        Modifier
             .fillMaxWidth()
-            .height(112.dp)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            .height(PonsDimens.Tile)
+            .clip(shape)
+            .background(PonsColors.Surface8)
+            .border(1.dp, PonsColors.Line, shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.CenterStart) {
-            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        }
+        Text(title, style = PonsType.Body.copy(fontWeight = FontWeight.Medium, lineHeight = 19.5.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -158,19 +160,44 @@ private fun BookmarkTile(title: String, onClick: () -> Unit, onLongClick: () -> 
 @Composable
 fun BookmarkDialog(bookmark: Bookmark, onDismiss: () -> Unit, onRename: (String) -> Unit, onDelete: () -> Unit) {
     var title by remember(bookmark) { mutableStateOf(bookmark.title) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Lesezeichen") },
-        text = {
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it.take(60) },
-                label = { Text("Name") },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.titleLarge,
-            )
+    PonsDialog(
+        onDismiss = onDismiss,
+        title = "Lesezeichen",
+        buttons = {
+            DialogButton("Löschen", onDelete)
+            DialogButton("Speichern") { onRename(title) }
         },
-        confirmButton = { FlatButton("Speichern", { onRename(title) }) },
-        dismissButton = { FlatButton("Löschen", onDelete) },
+    ) {
+        LabeledField("Name", title, { title = it.take(60) })
+    }
+}
+
+/** Eingabefeld 48 hoch mit Beschriftung innen; Rand 14 %, im Fokus 2 dp weiß. */
+@Composable
+private fun LabeledField(label: String, value: String, onValueChange: (String) -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(PonsDimens.ControlCorner)
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = PonsType.Body.copy(color = PonsColors.Text, fontSize = 16.sp),
+        cursorBrush = SolidColor(PonsColors.Text),
+        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        decorationBox = { inner ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = PonsDimens.FieldWithLabel)
+                    .clip(shape)
+                    .background(PonsColors.Surface8)
+                    .border(if (focused) 2.dp else 1.dp, if (focused) PonsColors.Text else PonsColors.FieldLine, shape)
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(label, style = PonsType.Section.copy(fontWeight = FontWeight.Medium), color = PonsColors.Muted)
+                inner()
+            }
+        },
     )
 }
