@@ -56,12 +56,16 @@ unvollständigen Variablen bricht er ab. Herkunft der Secrets: [secrets.md](secr
 
 1. Auf `dev` ist alles gemergt, was ins Release soll, und die CI ist grün.
 2. PR `release/vX.Y.Z` nach `dev`: `VERSION` auf `X.Y.Z`, in `CHANGELOG.md` den Abschnitt
-   `## [Unreleased]` zu `## [X.Y.Z]` machen (genau so, der Workflow sucht diese Überschrift) und einen neuen leeren
-   `## [Unreleased]` darüber anlegen. Review mit Note, Automerge.
+   `## [Unreleased]` zu `## [X.Y.Z] - JJJJ-MM-TT` machen (der Workflow sucht `## [X.Y.Z]`) und einen neuen leeren
+   `## [Unreleased]` darüber anlegen. `CHANGELOG.md` ist auf Englisch nach
+   [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), unter einer Version nur `### Added`, `### Changed`,
+   `### Deprecated`, `### Removed`, `### Fixed`, `### Security` (in dieser Reihenfolge, leere weglassen). Review mit
+   Note, Automerge.
 3. PR `dev` → `main` (Merge-Commit, kein Squash, damit `dev` und `main` dieselbe Historie
    behalten). Automerge nach grüner CI.
 4. Der Lauf auf `main` baut, signiert und legt Tag `vX.Y.Z` und Release auf dem Merge-Commit an
-   (Text aus dem Abschnitt `## [X.Y.Z]` in `CHANGELOG.md`).
+   (Text aus dem Abschnitt `## [X.Y.Z]` in `CHANGELOG.md`, über den gemeinsamen Baustein `github-release` aus
+   axelcypher/ci-workflows; fehlt der Abschnitt oder ist er leer, bricht der Lauf vor dem Veröffentlichen ab).
    Gibt es den Tag schon, entsteht kein neues Release (Hinweis im Log des Laufs).
    Prüfen: beide APKs ohne Anhang im Release, Release ist keine Vorabversion.
 
