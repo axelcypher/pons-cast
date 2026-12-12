@@ -1,36 +1,36 @@
 # Pons Cast
 
-Eigenes Casten ohne Werbung: Ein Android-Tablet oder -Handy (**Sender**) schickt Videos aus dem
-Browser an einen Android-TV (**Empfänger**). Der Fernseher spielt das Video selbst ab, mit den
-Headern der Seite (Referer, Cookies, User-Agent), damit auch Seiten funktionieren, bei denen das
-Casten aus dem Browser scheitert. Kein Chromecast, kein DLNA, keine Cloud: beide Geräte sprechen
-im Heimnetz direkt miteinander.
+Your own casting without ads: an Android tablet or phone (**sender**) sends videos from the
+browser to an Android TV (**receiver**). The TV plays the video itself, with the page's headers
+(Referer, cookies, User-Agent), so that sites also work where casting from the browser fails. No
+Chromecast, no DLNA, no cloud: both devices talk to each other directly on the home network.
 
-| Modul | Inhalt |
+| Module | Contents |
 | --- | --- |
-| `protocol` | Reines Kotlin (JVM): Nachrichten, Kopplung per PIN, Verschlüsselung, Prüfungen ([docs/protocol.md](docs/protocol.md)) |
-| `update` | Android-Bibliothek: Auto-Update aus den GitHub-Releases ([docs/update.md](docs/update.md)) |
-| `receiver` | App für den Android-TV (Grundgerüst, Ausbau in [Schritt 02](docs/steps/02-receiver.md)) |
-| `sender` | App für Tablet und Handy (Grundgerüst, Ausbau in [Schritt 03](docs/steps/03-sender.md)) |
-| `dist` | Sammelt APKs und AABs beider Apps für Testbuilds und Releases ([docs/releasing.md](docs/releasing.md)) |
+| `protocol` | Pure Kotlin (JVM): messages, pairing by PIN, encryption, checks ([docs/protocol.md](docs/protocol.md)) |
+| `update` | Android library: auto-update from the GitHub releases ([docs/update.md](docs/update.md)) |
+| `receiver` | App for the Android TV (skeleton, built out in [step 02](docs/steps/02-receiver.md)) |
+| `sender` | App for tablet and phone (skeleton, built out in [step 03](docs/steps/03-sender.md)) |
+| `dist` | Collects the APKs and AABs of both apps for test builds and releases ([docs/releasing.md](docs/releasing.md)) |
 
-Technischer Überblick: [docs/architecture.md](docs/architecture.md) · Installation per ADB und
-Updates: [docs/install.md](docs/install.md) · Arbeitsregeln: [CLAUDE.md](CLAUDE.md).
+Technical overview: [docs/architecture.md](docs/architecture.md) · Installation via ADB and
+updates: [docs/install.md](docs/install.md) · Working rules: [CLAUDE.md](CLAUDE.md).
 
-## Bauen und prüfen
+## Build and check
 
-JDK 21 und ein Android-SDK (compileSdk 37) genügen:
+JDK 21 and an Android SDK (compileSdk 37) are all you need:
 
 ```sh
-./gradlew lint testDebugUnitTest :protocol:test   # Prüfungen wie in der CI
-./gradlew :dist:assembleDebug                     # beide Apps als Debug-APK unter dist/build/outputs/apk/debug
+./gradlew lint testDebugUnitTest :protocol:test   # checks as in CI
+./gradlew :dist:assembleDebug                     # both apps as debug APKs under dist/build/outputs/apk/debug
 ```
 
-Signierte Release-Builds entstehen nur in der CI (Secrets: [docs/secrets.md](docs/secrets.md)).
+Signed release builds are produced only in CI (secrets: [docs/secrets.md](docs/secrets.md)).
 
-## Arbeitsweise
+## Workflow
 
-- Feature-PRs nach `dev`, `main` bekommt nur PRs aus `dev`. Das Release ist der Merge nach `main`
-  mit neuer `VERSION`, Tag `vX.Y.Z` und GitHub-Release legt die CI an ([docs/releasing.md](docs/releasing.md)).
-- CI: `.github/workflows/ci.yml` ruft den Android-Standard aus `axelcypher/ci-workflows` auf.
-- Design: dunkle Flächen, Akzent `#7c5cff` ([docs/design.md](docs/design.md)).
+- Feature PRs go to `dev`; `main` only receives PRs from `dev`. The release is the merge into
+  `main` with a new `VERSION`; CI creates the tag `vX.Y.Z` and the GitHub release
+  ([docs/releasing.md](docs/releasing.md)).
+- CI: `.github/workflows/ci.yml` calls the Android standard workflow from `axelcypher/ci-workflows`.
+- Design: dark surfaces, accent `#7c5cff` ([docs/design.md](docs/design.md)).
