@@ -1,17 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- TV-Banner (320×180 dp), Platzhalter im Latinum-Design: dunkle Fläche, Symbol in der Mitte. -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <solid android:color="#0F0F14" />
-            <size
-                android:width="320dp"
-                android:height="180dp" />
-        </shape>
-    </item>
-    <item
-        android:width="144dp"
-        android:height="144dp"
-        android:drawable="@drawable/ic_launcher"
-        android:gravity="center" />
-</layer-list>
+<!-- TV-Banner (320 × 180 dp): Schwarz, Symbol P1 links, „Pons Cast“ als Pfad (Inter SemiBold). VectorRaster gilt nicht: Das Banner hat das feste TV-Format 320 × 180, und bei minSdk 24 erzeugt der Build keine Rastergrafiken. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="VectorRaster"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:pathData="M0,0h320v180h-320z"
+        android:fillColor="#FF0C0C0C" />
+    <group
+        android:translateX="-4.86"
+        android:translateY="0"
+        android:scaleX="1.67"
+        android:scaleY="1.67">
+        <path
+            android:pathData="M32.8,52.4H40.8A2.8,2.8 0 0 1 43.6,55.2V68.8A2.8,2.8 0 0 1 40.8,71.6H32.8A2.8,2.8 0 0 1 30,68.8V55.2A2.8,2.8 0 0 1 32.8,52.4Z"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="3.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M54.4,47.6H75.2A2.8,2.8 0 0 1 78,50.4V62.4A2.8,2.8 0 0 1 75.2,65.2H54.4A2.8,2.8 0 0 1 51.6,62.4V50.4A2.8,2.8 0 0 1 54.4,47.6Z"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="3.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M59.6,70.8L70,70.8"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="3.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M34.8,44.4A2.4,2.4 0 1 0 39.6,44.4A2.4,2.4 0 1 0 34.8,44.4Z"
+            android:fillColor="#FFFFFFFF" />
+        <path
+            android:pathData="M43.2,38.4A2.4,2.4 0 1 0 48,38.4A2.4,2.4 0 1 0 43.2,38.4Z"
+            android:fillColor="#FFFFFFFF" />
+        <path
+            android:pathData="M53.2,37.6A2.4,2.4 0 1 0 58,37.6A2.4,2.4 0 1 0 53.2,37.6Z"
+            android:fillColor="#FFFFFFFF" />
+    </group>
+    <path
+        android:pathData="M153.34 100.91H157.25V93.52H161.44C166.48 93.52 169.19 90.49 169.19 86.3C169.19 82.14 166.53 79.08 161.5 79.08H153.34ZM157.25 90.3V82.36H160.9C163.89 82.36 165.19 83.97 165.19 86.3C165.19 88.63 163.89 90.3 160.93 90.3ZM179.32 101.24C184.1 101.24 187.16 97.84 187.16 92.8C187.16 87.71 184.1 84.32 179.32 84.32C174.55 84.32 171.5 87.71 171.5 92.8C171.5 97.84 174.55 101.24 179.32 101.24ZM179.32 98.15C176.67 98.15 175.38 95.78 175.38 92.79C175.38 89.77 176.67 87.41 179.32 87.41C181.99 87.41 183.29 89.77 183.29 92.79C183.29 95.78 181.99 98.15 179.32 98.15ZM193.99 91.31C193.99 88.94 195.46 87.56 197.49 87.56C199.48 87.56 200.69 88.88 200.69 91.08V100.91H204.49V90.49C204.49 86.55 202.27 84.32 198.9 84.32C196.5 84.32 194.8 85.49 193.83 87.79L193.79 84.53H190.18V100.91H193.99ZM214.43 101.24C218.56 101.24 221.47 99.1 221.47 96C221.47 93.7 219.99 92.23 216.88 91.57L214.1 90.99C212.43 90.62 211.77 90.02 211.77 89.07C211.77 87.96 213 87.16 214.61 87.16C216.37 87.16 217.3 88.07 217.69 89.22L221.08 88.54C220.43 86.01 218.27 84.32 214.57 84.32C210.64 84.32 207.96 86.27 207.96 89.3C207.96 91.71 209.47 93.21 212.56 93.89L215.36 94.49C216.85 94.81 217.57 95.41 217.57 96.36C217.57 97.48 216.38 98.33 214.51 98.33C212.65 98.33 211.5 97.55 211.06 95.92L207.51 96.6C208.08 99.57 210.67 101.24 214.43 101.24ZM241.15 101.2C246.31 101.2 249.77 97.81 250.37 93.64H246.41C245.91 96.22 243.8 97.7 241.2 97.7C237.65 97.7 235.09 95.02 235.09 90.01C235.09 85.06 237.64 82.29 241.21 82.29C243.82 82.29 245.93 83.77 246.41 86.34H250.35C249.66 81.57 245.94 78.79 241.15 78.79C235.45 78.79 231.16 82.95 231.16 90.01C231.16 97.04 235.41 101.2 241.15 101.2ZM258.05 101.24C260.6 101.24 262.15 100.06 262.87 98.65H263.02V100.91H266.66V89.96C266.66 85.6 263.06 84.32 259.98 84.32C256.7 84.32 254.01 85.71 253.04 88.6L256.57 89.32C256.97 88.23 258.09 87.25 260 87.25C261.86 87.25 262.86 88.19 262.86 89.79V89.86C262.86 90.99 261.65 91.03 258.81 91.34C255.65 91.68 252.57 92.61 252.57 96.31C252.57 99.53 254.93 101.24 258.05 101.24ZM259.03 98.41C257.42 98.41 256.26 97.68 256.26 96.26C256.26 94.77 257.55 94.14 259.27 93.9C260.25 93.77 262.37 93.51 262.88 93.1V95.03C262.88 96.85 261.38 98.41 259.03 98.41ZM276.6 101.24C280.73 101.24 283.63 99.1 283.63 96C283.63 93.7 282.15 92.23 279.05 91.57L276.27 90.99C274.6 90.62 273.94 90.02 273.94 89.07C273.94 87.96 275.17 87.16 276.78 87.16C278.54 87.16 279.47 88.07 279.85 89.22L283.25 88.54C282.59 86.01 280.44 84.32 276.73 84.32C272.81 84.32 270.13 86.27 270.13 89.3C270.13 91.71 271.64 93.21 274.73 93.89L277.53 94.49C279.02 94.81 279.74 95.41 279.74 96.36C279.74 97.48 278.55 98.33 276.68 98.33C274.82 98.33 273.67 97.55 273.23 95.92L269.67 96.6C270.25 99.57 272.84 101.24 276.6 101.24ZM294.16 84.53H291V80.63H287.19V84.53H284.86V87.52H287.19V96.61C287.19 99.51 288.93 101.12 292.06 101.12C292.87 101.12 293.78 101.02 294.61 100.77L294.01 97.83C293.65 97.92 292.97 98.02 292.62 98.02C291.46 98.02 291 97.48 291 96.29V87.52H294.16Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>
