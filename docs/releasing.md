@@ -10,8 +10,8 @@ aus `.github/workflows/ci.yml` mit `module: dist`.
 | --- | --- |
 | PR nach `dev` oder `main` | Prüfungen (`lint testDebugUnitTest :protocol:test`) und Debug-Build |
 | Push auf `dev` | Testbuild als Artefakt des Laufs (14 Tage), kein Release |
-| Push auf `main` | Prüfungen |
-| Tag `vX.Y.Z` auf `main` | signierte APKs und AABs beider Apps als GitHub-Release |
+| Push auf `main` | Prüfungen; ist `VERSION` neu (noch kein Tag `vX.Y.Z`, nicht `0.0.0`), dazu signierte APKs und AABs beider Apps als GitHub-Release mit Tag `vX.Y.Z` auf diesem Commit (`release-on-main`) |
+| Tag `vX.Y.Z` (nicht vorgesehen, nur falls doch jemand einen setzt) | Prüfungen und Release auf dem Tag wie früher |
 
 Das Repo ist öffentlich, alles läuft auf GitHub-Runnern (`ubuntu-latest`).
 
@@ -24,7 +24,13 @@ Das Repo ist öffentlich, alles läuft auf GitHub-Runnern (`ubuntu-latest`).
   Testbuilds davor. Der Updater vergleicht nur diesen Code ([update.md](update.md)).
 - Die Apps zeigen „X.Y.Z (build N)“ mit N = `versionCode`. Testbuilds behalten die Version, ein
   Release hebt sie.
-- Ein Build auf einem Tag bricht ab, wenn der Tag nicht `v` + `VERSION` ist (`build.gradle.kts`).
+- Den Tag legt der Gruppen-Workflow mit dem Release an (`release-on-main: true` in `ci.yml`). Tags
+  von Hand gibt es nicht: Cloud-Sitzungen können keine pushen, und ein Tag, den ein Workflow mit dem
+  `GITHUB_TOKEN` anlegt, startet keinen weiteren Lauf. Läufe auf `main` werden nie abgebrochen
+  (eigene Concurrency-Gruppe je Commit, `cancel-in-progress` nur außerhalb von `main`), sonst
+  landete das Release auf dem nächsten Commit.
+- Ein Build auf einem Tag bricht ab, wenn der Tag nicht `v` + `VERSION` ist (`build.gradle.kts`);
+  das greift nur noch, falls doch jemand einen Tag setzt.
 
 ## Dateinamen (Modul `dist`)
 
@@ -54,10 +60,9 @@ unvollständigen Variablen bricht er ab. Herkunft der Secrets: [secrets.md](secr
    `## [Unreleased]` darüber anlegen. Review mit Note, Automerge.
 3. PR `dev` → `main` (Merge-Commit, kein Squash, damit `dev` und `main` dieselbe Historie
    behalten). Automerge nach grüner CI.
-4. Tag `vX.Y.Z` auf den Merge-Commit von `main` setzen und pushen. Cloud-Sitzungen dürfen keine
-   Tags pushen; den Tag setzt eine Sitzung auf dem PC des Nutzers (`git tag -a vX.Y.Z -m "vX.Y.Z"`,
-   `git push origin vX.Y.Z`).
-5. Der Workflow baut, signiert und legt das Release mit dem passenden CHANGELOG-Abschnitt an.
+4. Der Lauf auf `main` baut, signiert und legt Tag `vX.Y.Z` und Release auf dem Merge-Commit an
+   (Text aus dem Abschnitt `## [X.Y.Z]` in `CHANGELOG.md`).
+   Gibt es den Tag schon, entsteht kein neues Release (Hinweis im Log des Laufs).
    Prüfen: beide APKs ohne Anhang im Release, Release ist keine Vorabversion.
 
 Ab dann bieten die installierten Apps das Update an ([update.md](update.md)).

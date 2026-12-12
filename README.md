@@ -30,7 +30,7 @@ Signierte Release-Builds entstehen nur in der CI (Secrets: [docs/secrets.md](doc
 
 ## Arbeitsweise
 
-- Feature-PRs nach `dev`, `main` bekommt nur PRs aus `dev`, ein Release entsteht per Tag `vX.Y.Z`
-  auf `main` ([docs/releasing.md](docs/releasing.md)).
+- Feature-PRs nach `dev`, `main` bekommt nur PRs aus `dev`. Das Release ist der Merge nach `main`
+  mit neuer `VERSION`, Tag `vX.Y.Z` und GitHub-Release legt die CI an ([docs/releasing.md](docs/releasing.md)).
 - CI: `.github/workflows/ci.yml` ruft den Android-Standard aus `axelcypher/ci-workflows` auf.
 - Design: dunkle Flächen, Akzent `#7c5cff` ([docs/design.md](docs/design.md)).
