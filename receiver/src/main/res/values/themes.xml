@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Latinum Glas (docs/receiver.md): bis zum ersten Bild der Grundton des Schleiers statt des Systemhintergrunds. -->
+    <style name="Theme.Pons" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/pons_window</item>
+    </style>
+    <!-- Player: schwarz wie das Video. -->
+    <style name="Theme.Pons.Player">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

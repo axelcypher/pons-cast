@@ -1,7 +1,7 @@
 name: CI
 
 # Ruft den Standard-Workflow der Gruppe aus axelcypher/ci-workflows auf (Regeln: homelab-docs, GitHub-Repos nach Gruppen).
-# PR -> Prüfungen und Testbuild · Push dev -> Testbuild · Push main -> Prüfungen · Tag -> Release
+# PR -> Prüfungen und Testbuild · Push dev -> Testbuild · Push main -> Prüfungen, mit neuer VERSION Release (release-on-main)
 # In Repos namens template-* läuft nichts.
 
 on:
@@ -13,8 +13,10 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Läufe auf main nie abbrechen (eigene Gruppe je Commit): Ein abgebrochener Release-Lauf legte das Release
+  # sonst auf den nächsten Commit.
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: write
@@ -26,6 +28,10 @@ jobs:
     with:
       # Öffentlich: GitHub-hosted. Privat: RUNNER_PROFIL homelab = Docker-Runner, sonst Schalter CI_RUNNER (helen).
       runs-on: ${{ github.event.repository.private && (vars.RUNNER_PROFIL == 'homelab' && '["self-hosted","homelab"]' || vars.CI_RUNNER == 'helen' && '"helen-linux"' || '"ubuntu-latest"') || '"ubuntu-latest"' }}
-      module: app
-      # files-base64: GOOGLE_SERVICES_JSON_BASE64=app/google-services.json
+      # Zwei Apps (receiver, sender): Das Modul dist baut beide und benennt sie für den Updater (docs/releasing.md).
+      module: dist
+      # protocol ist reines Kotlin (JVM) und hat deshalb test statt testDebugUnitTest.
+      check-tasks: lint testDebugUnitTest :protocol:test
+      # Merge dev -> main mit neuer VERSION ist das Release (VERSION 0.0.0 noch nicht): Tag und Release legt der Workflow an.
+      release-on-main: true
     secrets: inherit
