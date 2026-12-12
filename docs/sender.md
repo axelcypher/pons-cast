@@ -37,18 +37,19 @@ Ecken 12/16/20, Kachel 72, PIN-Feld 40 × 48, Abstände 12/16) und `PonsType` (R
 `ui/Components.kt` (`PonsButton` weiß/Fläche/Text, `PonsIconButton`, `Panel`, `Banner`,
 `PonsDialog`, `ProgressBar`, `PageColumn`), Liniensymbole als eigene Vektoren in `ui/Icons.kt`
 (Pfade der Mockups, Strich 1.6, runde Enden; nur der Stern einer gemerkten Seite ist gefüllt).
-Compose erweitert die Trefferfläche kleiner Knöpfe selbst auf 48 dp.
+Eigene Knöpfe reservieren mit `minimumInteractiveComponentSize()` eine Trefferfläche von 48 dp.
 
 - **Hintergrund:** Theme `Theme.Pons` (`res/values/themes.xml`) mit `windowShowWallpaper` zeigt
   das Hintergrundbild des Systems. Den Schleier `#161616` legt `MainActivity` als Fensterhintergrund
   darüber: ab Android 12 mit Unschärfe hinter dem Fenster (`setBackgroundBlurRadius`), solange
   `WindowManager` sie meldet (`addCrossWindowBlurEnabledListener`, z. B. aus im Energiesparmodus),
-  dann 72 %; ohne Unschärfe 88 %. Bis zum ersten Bild gilt der dichte Schleier aus dem Theme.
+  Schleier 88 %. Ob die Unschärfe ohne `windowIsTranslucent` sichtbar wird, ist am Gerät noch nicht
+  bestätigt; bis dahin bleibt der Schleier dicht (das Mockup zeigt 72 % mit Unschärfe).
   **Kein `windowIsTranslucent`:** Das Hintergrundbild ist eine eigene Ebene unter dem Fenster und
   braucht nur eine nicht deckende Fensterfläche; mit `windowIsTranslucent` schiene stattdessen die
   vorige App (etwa der Launcher mit Symbolen) durch, und sie bliebe im Hintergrund aktiv.
 - Die WebView bleibt undurchsichtig (Seiteninhalt); auf der Startseite ist sie nur unsichtbar
-  (`View.INVISIBLE`), damit der Hintergrund durchscheint und die geladene Seite erhalten bleibt.
+  (`View.INVISIBLE`), damit der Hintergrund durchscheint und die geladene Seite erhalten bleibt. Als verborgene Seite darf sie das System drosseln (Timer, stummes Video); gesendet wird ohnehin über den Fernseher.
 - **Leiste:** schmal (< 600 dp) zwei Zeilen: Start/Zurück/Vor und rechts der Knopf „Fernseher“
   mit Symbol, darunter das Adressfeld mit Neu laden und Stern im Feld (blenden sich aus, solange
   das Feld aktiv ist). Breit (Tablet) eine Zeile. Fernseher-Seite und Fernbedienung sind auf dem

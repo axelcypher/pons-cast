@@ -44,6 +44,7 @@ Mängel, fehlende zugesagte Funktion), **Niedrig** (Kleinigkeiten).
 | 03-sender (`b63769d`) | 1 | 8.0 | bestanden (Erstfassung, ab 7) | [03-sender-attempt-1.md](03-sender-attempt-1.md) |
 | 05-lesezeichen-protokoll-und-sender (`c59ca8d`) | 1 | 9.15 | bestanden | [05-lesezeichen-protokoll-und-sender-attempt-1.md](05-lesezeichen-protokoll-und-sender-attempt-1.md) |
 | 06-lesezeichen-tv (`15e6fd1`) | 1 | 9.0 | bestanden | [06-lesezeichen-tv-attempt-1.md](06-lesezeichen-tv-attempt-1.md) |
+| 07-design-latinum-glas (`944c4fa`) | 1 | 8.6 | bestanden | [07-design-latinum-glas-attempt-1.md](07-design-latinum-glas-attempt-1.md) |
 
 ## Offene Punkte
 
@@ -77,3 +78,11 @@ Mängel, fehlende zugesagte Funktion), **Niedrig** (Kleinigkeiten).
   `AccessTest` übernommen, der Test zu R1-N1 umgedreht): R1-N1 (Sperre dauert immer volle
   15 Minuten), R1-N2 (Tests für Höchstalter und Höchstzahl der Sitzungen), R1-N3
   (CHANGELOG-Eintrag), R1-N4 (Adressen des Fernsehers im Hintergrund abfragen). Keine Punkte offen.
+- 07: Nach dem Review behoben (im selben PR, Test aus `review-tests/07-design-latinum-glas-attempt-1`
+  als `PagesDesignTest` übernommen): R1-N2 (Hinweisleisten am TV höchstens 190 dp, Rest rollt),
+  R1-N3 (Dialoge rollen, Knöpfe bleiben sichtbar), R1-N6 (Fensterfarbe `#161616`), R1-N7
+  (`tv_background` 960 × 540), R1-N8 (CHANGELOG). Dazu aus dem Code-Review: Trefferfläche 48 dp
+  für eigene Knöpfe, Schleier des Senders bleibt 88 %, bis die Unschärfe am Gerät bestätigt ist.
+  Offen (Niedrig): R1-N1 (WebView auf der Startseite `INVISIBLE`, gewollt: verborgene Seite
+  darf gedrosselt werden; in docs/sender.md genannt), R1-N4 Rest (keine Tests für die reinen
+  Hilfsfunktionen der Oberfläche), R1-N5 (Maße teils direkt in den Ansichten).

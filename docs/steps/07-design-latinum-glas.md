@@ -1,6 +1,6 @@
 # 07 – Design „Latinum Glas“ für Sender, Empfänger und Webseite
 
-Status: in Arbeit
+Status: bestanden (8.6, Versuch 1)
 Abhängig von: 03, 06
 Komplexität: komplex
 

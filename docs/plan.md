@@ -11,7 +11,7 @@ mit Auto-Update. Schritte nach [docs/steps/README.md](steps/README.md).
 | 04 | [Erstes Release 0.1.0 und Installation](steps/04-release-und-installation.md) | 02, 03 | offen |
 | 05 | [Gemeinsame Lesezeichen: Protokoll und Sender](steps/05-lesezeichen-protokoll-und-sender.md) | 03 | bestanden (9.15, Versuch 1) |
 | 06 | [Lesezeichen auf dem TV: Speicher, Befehl, Webseite](steps/06-lesezeichen-tv.md) | 02, 05 | bestanden (9.0, Versuch 1) |
-| 07 | [Design „Latinum Glas“ und App-Symbol](steps/07-design-latinum-glas.md) | 03, 06 | in Arbeit |
+| 07 | [Design „Latinum Glas“ und App-Symbol](steps/07-design-latinum-glas.md) | 03, 06 | bestanden (8.6, Versuch 1) |
 
 02 und 03 laufen parallel. Jeder ändert nur sein eigenes Modul (plus eigene Einträge in
 `gradle/libs.versions.toml` und eigene Doku-Datei). Braucht einer eine Änderung an `protocol`

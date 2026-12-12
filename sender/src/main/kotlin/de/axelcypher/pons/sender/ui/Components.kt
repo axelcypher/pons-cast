@@ -27,6 +27,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +73,7 @@ fun PonsButton(
     }
     Row(
         modifier
+            .minimumInteractiveComponentSize()
             .heightIn(min = PonsDimens.Button)
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .clip(shape)
@@ -97,6 +99,7 @@ fun PonsButton(
 fun PonsIconButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Box(
         modifier
+            .minimumInteractiveComponentSize()
             .size(PonsDimens.IconButton)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
@@ -266,7 +269,12 @@ fun PonsDialog(
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             title?.let { CardTitle(it) }
-            content()
+            // Lange Inhalte (z. B. viele Videos zur Auswahl) rollen, die Knöpfe bleiben sichtbar.
+            Column(
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+                content = content,
+            )
             Row(
                 Modifier.fillMaxWidth().offset(x = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),

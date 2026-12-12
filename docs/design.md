@@ -21,7 +21,8 @@ Akzentfarbe ist für ein späteres Release vorgesehen.
 ## Hintergrund
 
 - **Sender:** Hintergrundbild des Systems (`windowShowWallpaper`) unter einem Schleier `#161616`
-  72 %, ab Android 12 mit Unschärfe hinter dem Fenster, wo das Gerät sie anbietet, sonst 88 %
+  88 %, ab Android 12 mit Unschärfe hinter dem Fenster, wo das Gerät sie anbietet (Mockup: 72 % mit
+  Unschärfe; dünner erst, wenn die Unschärfe am Gerät bestätigt ist)
   ([sender.md](sender.md)). Der Browser bleibt undurchsichtig.
 - **Empfänger:** mitgeliefertes Bild `tv_background` (Nebula, schon unscharf, grau und getönt), der
   Player ist schwarz.

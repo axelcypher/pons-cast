@@ -140,8 +140,8 @@ class MainActivity : ComponentActivity() {
     /**
      * Hintergrund (docs/sender.md, Oberfläche): Das Fenster zeigt das Hintergrundbild des Systems
      * (Theme `Theme.Pons`) unter einem Schleier. Ab Android 12 kommt Unschärfe hinter dem Fenster
-     * dazu, solange das Gerät sie anbietet (Energiesparen kann sie abschalten); ohne sie ist der
-     * Schleier dichter.
+     * dazu, solange das Gerät sie anbietet (Energiesparen kann sie abschalten). Der Schleier bleibt
+     * dicht (88 %), bis die Unschärfe am Gerät bestätigt ist.
      */
     private fun watchBackdrop() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -152,7 +152,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applyBackdrop(blurred: Boolean) {
-        window.setBackgroundDrawable(PonsColors.veil(blurred).toArgb().toDrawable())
+        window.setBackgroundDrawable(PonsColors.Veil.toArgb().toDrawable())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val radius = if (blurred) (PonsDimens.BackdropBlur.value * resources.displayMetrics.density).toInt() else 0
             window.setBackgroundBlurRadius(radius)

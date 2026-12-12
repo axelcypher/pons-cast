@@ -55,8 +55,12 @@ object PonsColors {
     val Warn = Color(0xFFD6B25E)
     val Error = Color(0xFFE07A7A)
 
-    /** Schleier über dem Hintergrundbild: mit Unschärfe 72 %, ohne dichter (88 %). */
-    fun veil(blurred: Boolean): Color = Ink.copy(alpha = if (blurred) 0.72f else 0.88f)
+    /**
+     * Schleier über dem Hintergrundbild: 88 %. Ob die Unschärfe hinter dem Fenster ohne
+     * `windowIsTranslucent` sichtbar wird, ist am Gerät noch nicht bestätigt; bis dahin bleibt der
+     * Schleier dicht, damit der Text auch auf hellen Bildern lesbar ist (docs/sender.md).
+     */
+    val Veil = Ink.copy(alpha = 0.88f)
 }
 
 /** Größen in dp (docs/design.md, Abschnitt Android). */

@@ -9,13 +9,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -158,6 +161,7 @@ fun HomeScreen(runtime: ReceiverRuntime, hints: Hints, actions: HomeActions) {
 }
 
 private const val TOAST_MS = 3_500L
+private val NOTICE_MAX_HEIGHT = 190.dp
 
 /** App-Zeile: Zeichen und Name der App, gedämpft. */
 @Composable
@@ -179,7 +183,12 @@ private fun networkText(network: NetworkStatus): String =
 /** Kopplungs-Ergebnis und Hinweise als Leisten über die volle Breite unten. */
 @Composable
 private fun NoticeStrip(result: PairingResult?, hints: Hints, update: UpdateStatus, install: InstallState, actions: HomeActions) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Höchstens etwa drei Leisten sichtbar, der Rest rollt (Fokus auf einem Knopf holt ihn ins Bild),
+    // damit Name, Knöpfe und Version links nie verdeckt werden.
+    Column(
+        Modifier.heightIn(max = NOTICE_MAX_HEIGHT).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         result?.let { PairingNotice(it, actions.clearPairingResult) }
         if (hints.overlayMissing) TvBanner(Tone.WARN, stringResource(R.string.hint_overlay), stringResource(R.string.open_settings), actions.openOverlaySettings)
         if (hints.installMissing || update == UpdateStatus.NeedsPermission) {
