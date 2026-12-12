@@ -19,7 +19,7 @@ Keine nativen Bibliotheken: Media3 und OkHttp sind reines Java/Kotlin, die APK l
 | `ExoPlaybackController` | `playback/ExoPlaybackController.kt` | ja | ExoPlayer, Sitzungen, YouTube-App |
 | `ReceiverRuntime` | `ReceiverRuntime.kt` | ja | Objektgraph je Prozess: Einstellungen, Speicher, Engine, Server, NSD, Update |
 | `ReceiverService`, `BootReceiver` | `ReceiverService.kt` | ja | Vordergrunddienst, Start beim Einschalten und nach Updates |
-| `MainActivity`, `ui/HomeScreen.kt` | | ja | Startbildschirm (Compose) |
+| `MainActivity`, `ui/HomeScreen.kt`, `ui/Components.kt`, `ui/Icons.kt`, `Theme.kt` | | ja | Startbildschirm (Compose), Bausteine und Design-Werte |
 | `PlayerActivity` | | ja | Vollbild-Player mit Fernbedienung |
 
 ## Dienst
@@ -165,10 +165,36 @@ Port. Scheitert die Anmeldung, neuer Versuch nach 30 s. Neuer Name → neue Anme
 - Startbildschirm: Name, Status, „Koppeln“ (PIN groß mit Restzeit; schließt die Engine das
   Fenster, zeigt der Startbildschirm 10 s lang das Ergebnis: gekoppelt mit …, nicht geklappt
   (meist falsche PINs; erst nach 1,5 s ohne neuen Sender, weil die Engine vor dem Speichern
-  schließt) oder abgelaufen; `PairingResult`), „Name
-  ändern“, gekoppelte Geräte mit „Entfernen“, Hinweise auf fehlende Freigaben, Version
-  „X.Y.Z (build N)“, rechts oben Adresse und Code der Lesezeichen-Seite mit „Neuer Code“. Eigener
-  `TvButton` mit deutlichem Fokusrahmen; Schrift ab 20 sp.
+  schließt) oder abgelaufen; `PairingResult`), „Name ändern“, Version „X.Y.Z (build N)“ unter den
+  Knöpfen; rechts Adresse und Code der Lesezeichen-Seite mit „Neuer Code“, darunter gekoppelte
+  Geräte mit „Entfernen“. Kopplungs-Ergebnis, fehlende Freigaben und Update-Zustände stehen als
+  Leisten über die volle Breite unten. Scheitert „Entfernen“, erscheint 3,5 s eine Meldung unten
+  in der Mitte (`TvToast`, statt des System-Toasts, damit sie zum Design passt).
+
+### Design „Latinum Glas“ (TV-Stufe)
+
+Werte in `Theme.kt` (`PonsColors`, `Tone`, `PonsType`, `PonsShapes`, `PonsSizes`, `PonsFocus`),
+Bausteine in `ui/Components.kt`, Symbole in `ui/Icons.kt`; Mockups und Gesamtwerte:
+[design.md](design.md).
+
+- Hintergrund: `res/drawable-nodpi/tv_background.webp` (Nebula, schon unscharf, grau und
+  abgedunkelt) als Vollbild (`ContentScale.Crop`) unter Startbildschirm, Koppeln und Name ändern
+  (`Backdrop`); der Player bleibt schwarz.
+- Schrift: Text 20/28, Titel 28/600, PIN 96/700; Text `#F2F2F2`, gedämpft `#A6A6A6`, aus `#6F6F6F`.
+  Kein Violett, Weiß ist der einzige Akzent.
+- Fokussierbare Elemente 48 hoch, Ecken 12. `TvButton`: Weiß 8 % mit Rand 14 %, primär
+  („Koppeln“, „Speichern“) 16 % mit Rand 45 %; im Fokus weiße Fläche, Schrift `#161616` und 3 px
+  weißer Rahmen mit 3 px Abstand (`focusRing`). Das Namensfeld (56 hoch) hat im Fokus 3 px weißen Rand.
+- Karten: Weiß 5 % mit Rand 9 %. Leisten (`TvBanner`): 12 % Fläche und 30 % Rand der Statusfarbe
+  (OK `#7FBF8F`, Info `#8FA8C8`, Warnung `#D6B25E`, Fehler `#E07A7A`), Symbol links, Knopf rechts.
+- Bildrand 48 seitlich, 32 oben/unten. Symbole als Linien (Lucide-Stil, Strich 1.8), keine gefüllten.
+- Player-Einblendung: Verlauf nach `#0C0C0C` 92 %, Titel 28/600, Zustand mit Symbol (Fehler rot),
+  Fortschritt 6 hoch, Zeit und Tasten-Hinweise als Tastenkappen (aus `player_keys` geteilt);
+  der Ladekreis des Players ist weiß.
+- Lesezeichen-Seite (`Pages.CSS`): Sender-Größen, Hintergrund `#161616`, Schrift 15, h1 20/600,
+  Beschriftungen 12/600 gedämpft, Felder und Knöpfe 40 hoch mit Ecken 12, primärer Knopf weiß,
+  „Löschen“ rot umrandet, Karten Ecken 16, Meldungen als Banner OK/Fehler. Symbole als Inline-SVG
+  (CSP unverändert, keine externen Schriften, keine Skripte).
 
 ## Berechtigungen
 
