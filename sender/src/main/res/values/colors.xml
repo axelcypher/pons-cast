@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Schleier ohne Unschärfe bis zum ersten Bild (#161616, 88 %); Werte sonst in Theme.kt (PonsColors). -->
+    <color name="pons_veil_dense">#E0161616</color>
+</resources>

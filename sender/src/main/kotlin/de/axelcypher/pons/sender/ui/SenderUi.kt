@@ -1,35 +1,30 @@
 package de.axelcypher.pons.sender.ui
 
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,11 +36,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -56,6 +53,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import de.axelcypher.pons.protocol.ProtocolException
 import de.axelcypher.pons.protocol.YouTubeLinks
 import de.axelcypher.pons.sender.AppGraph
+import de.axelcypher.pons.sender.PonsColors
+import de.axelcypher.pons.sender.PonsDimens
+import de.axelcypher.pons.sender.PonsType
 import de.axelcypher.pons.sender.browser.AddressInput
 import de.axelcypher.pons.sender.browser.BrowserController
 import de.axelcypher.pons.sender.cast.CastMode
@@ -165,7 +165,8 @@ fun SenderUi(graph: AppGraph, browser: BrowserController, host: SenderUiHost) {
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    // Kein eigener Hintergrund: Das Fenster zeigt das Hintergrundbild unter dem Schleier (MainActivity).
+    Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
             when (screen) {
                 Screen.HOME, Screen.BROWSER -> Column(Modifier.fillMaxSize()) {
@@ -191,11 +192,21 @@ fun SenderUi(graph: AppGraph, browser: BrowserController, host: SenderUiHost) {
                         showBrowserControls = screen == Screen.BROWSER,
                     )
                     if (screen == Screen.BROWSER && browserState.progress < 100) {
-                        LinearProgressIndicator(progress = { browserState.progress / 100f }, modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(
+                            progress = { browserState.progress / 100f },
+                            modifier = Modifier.fillMaxWidth().height(PonsDimens.PageProgress),
+                            color = PonsColors.Text,
+                            trackColor = PonsColors.Line,
+                            strokeCap = StrokeCap.Butt,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
+                        )
+                    } else if (screen == Screen.BROWSER) {
+                        Spacer(Modifier.height(PonsDimens.PageProgress))
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        // Die WebView bleibt erhalten, auch wenn die Startseite darüber liegt.
-                        WebViewHost(browser, browserState.generation)
+                        // Die WebView bleibt erhalten, auf der Startseite nur unsichtbar (dort scheint der Hintergrund durch).
+                        WebViewHost(browser, browserState.generation, visible = screen == Screen.BROWSER)
                         if (screen == Screen.HOME) {
                             val selectedId = receivers.selected?.id
                             // Gemeinsame Lesezeichen beim Öffnen, Zurückkehren und Wechsel des Fernsehers holen.
@@ -203,7 +214,7 @@ fun SenderUi(graph: AppGraph, browser: BrowserController, host: SenderUiHost) {
                                 graph.sharedBookmarks.refresh(selectedId)
                                 onPauseOrDispose { }
                             }
-                            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                            Box(Modifier.fillMaxSize()) {
                                 HomeScreen(
                                     bookmarks = bookmarks,
                                     shared = sharedBookmarks.itemsFor(selectedId),
@@ -326,31 +337,26 @@ fun SenderUi(graph: AppGraph, browser: BrowserController, host: SenderUiHost) {
     }
 
     choosing?.let { list ->
-        AlertDialog(
-            onDismissRequest = { choosing = null },
-            title = { Text("Welches Video?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    list.forEachIndexed { index, candidate ->
-                        BigButton(
-                            describe(index, candidate),
-                            { choosing = null; castVideo(candidate) },
-                            Modifier.fillMaxWidth(),
-                            primary = index == 0,
-                        )
-                    }
+        PonsDialog(
+            onDismiss = { choosing = null },
+            title = "Welches Video?",
+            buttons = { DialogButton("Abbrechen") { choosing = null } },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(PonsDimens.Gap)) {
+                list.forEachIndexed { index, candidate ->
+                    PonsButton(
+                        describe(index, candidate),
+                        { choosing = null; castVideo(candidate) },
+                        Modifier.fillMaxWidth(),
+                        kind = if (index == 0) ButtonKind.PRIMARY else ButtonKind.SECONDARY,
+                    )
                 }
-            },
-            confirmButton = { FlatButton("Abbrechen", { choosing = null }) },
-        )
+            }
+        }
     }
 
     notice?.let { text ->
-        AlertDialog(
-            onDismissRequest = { notice = null },
-            text = { Text(text, style = MaterialTheme.typography.titleLarge) },
-            confirmButton = { FlatButton("OK", { notice = null }) },
-        )
+        PonsDialog(onDismiss = { notice = null }, title = text, buttons = { DialogButton("OK") { notice = null } })
     }
 
     LaunchedEffect(Unit) { graph.updates.checkIfDue() }
@@ -367,7 +373,7 @@ private fun describe(index: Int, candidate: VideoCandidate): String {
 }
 
 @Composable
-private fun WebViewHost(browser: BrowserController, generation: Int) {
+private fun WebViewHost(browser: BrowserController, generation: Int, visible: Boolean) {
     // Neu aufbauen, wenn die WebView nach einem Absturz ersetzt wurde.
     androidx.compose.runtime.key(generation) {
         AndroidView(
@@ -376,11 +382,16 @@ private fun WebViewHost(browser: BrowserController, generation: Int) {
                 (view.parent as? ViewGroup)?.removeView(view)
                 view
             },
+            update = { it.visibility = if (visible) View.VISIBLE else View.INVISIBLE },
             modifier = Modifier.fillMaxSize(),
         )
     }
 }
 
+/**
+ * Leiste oben. Schmal (Handy): Start/Zurück/Vor und rechts „Fernseher“, darunter das Adressfeld mit
+ * Neu laden und Stern. Breit (Tablet): alles in einer Zeile.
+ */
 @Composable
 private fun TopBar(
     url: String?,
@@ -396,60 +407,72 @@ private fun TopBar(
     onStar: () -> Unit,
     onTv: () -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 8.dp, vertical = 6.dp)) {
-        val narrow = maxWidth < 600.dp
-        val buttons: @Composable () -> Unit = {
-            BarIcon(Icons.Filled.Home, "Startseite", true, onHome)
-            BarIcon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", canGoBack || !showBrowserControls, onBack)
-            BarIcon(Icons.AutoMirrored.Filled.ArrowForward, "Vor", canGoForward, onForward)
-            if (showBrowserControls) {
-                BarIcon(Icons.Filled.Refresh, "Neu laden", true, onReload)
-                BarIcon(Icons.Filled.Star, if (bookmarked) "Lesezeichen bearbeiten" else "Seite merken", true, onStar, tint = if (bookmarked) MaterialTheme.colorScheme.primary else null)
-            }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val narrow = maxWidth < PonsDimens.WideLayout
+        val nav: @Composable () -> Unit = {
+            PonsIconButton(PonsIcons.Home, "Startseite", onHome)
+            PonsIconButton(PonsIcons.Back, "Zurück", onBack, enabled = canGoBack || !showBrowserControls)
+            PonsIconButton(PonsIcons.Forward, "Vor", onForward, enabled = canGoForward)
         }
         val tv: @Composable () -> Unit = {
-            FlatButton("Fernseher", onTv, Modifier.padding(start = 4.dp), color = MaterialTheme.colorScheme.primary)
+            PonsButton("Fernseher", onTv, icon = PonsIcons.Tv, iconSize = PonsDimens.Icon, horizontalPadding = 14.dp)
+        }
+        val address: @Composable (Modifier) -> Unit = { modifier ->
+            AddressField(url, showBrowserControls, bookmarked, onSubmit, onReload, onStar, modifier)
         }
         if (narrow) {
-            Column {
+            Column(
+                Modifier.padding(start = PonsDimens.Gap, end = PonsDimens.Gap, top = 4.dp, bottom = PonsDimens.Gap),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    buttons()
-                    Box(Modifier.weight(1f))
+                    nav()
+                    Spacer(Modifier.weight(1f))
                     tv()
                 }
-                AddressField(url, onSubmit, Modifier.fillMaxWidth())
+                address(Modifier.fillMaxWidth())
             }
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                buttons()
-                AddressField(url, onSubmit, Modifier.weight(1f))
+            Row(
+                Modifier.padding(start = 8.dp, end = PonsDimens.PageMargin, top = 4.dp, bottom = PonsDimens.Gap),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                nav()
+                address(Modifier.weight(1f))
                 tv()
             }
         }
     }
 }
 
+/**
+ * Adressfeld 40 hoch. Im Browser stehen Neu laden und Stern im Feld; solange es aktiv ist, blenden
+ * sie sich aus und die ganze Adresse ist markiert.
+ */
 @Composable
-private fun BarIcon(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit, tint: Color? = null) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(TouchTarget)) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(32.dp), tint = tint ?: if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-    }
-}
-
-@Composable
-private fun AddressField(url: String?, onSubmit: (String) -> Unit, modifier: Modifier) {
+private fun AddressField(
+    url: String?,
+    showBrowserControls: Boolean,
+    bookmarked: Boolean,
+    onSubmit: (String) -> Unit,
+    onReload: () -> Unit,
+    onStar: () -> Unit,
+    modifier: Modifier,
+) {
     var text by remember { mutableStateOf(TextFieldValue("")) }
     var focused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     LaunchedEffect(url, focused) {
         if (!focused) text = TextFieldValue(url.orEmpty())
     }
-    OutlinedTextField(
+    val shape = RoundedCornerShape(PonsDimens.ControlCorner)
+    BasicTextField(
         value = text,
         onValueChange = { text = it },
         singleLine = true,
-        placeholder = { Text("Adresse oder Suchwort", style = MaterialTheme.typography.titleMedium) },
-        textStyle = MaterialTheme.typography.titleMedium,
+        textStyle = PonsType.Body.copy(color = PonsColors.Text),
+        cursorBrush = SolidColor(PonsColors.Text),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = {
             onSubmit(text.text)
@@ -459,9 +482,35 @@ private fun AddressField(url: String?, onSubmit: (String) -> Unit, modifier: Mod
             if (state.isFocused && !focused) text = text.copy(selection = TextRange(0, text.text.length))
             focused = state.isFocused
         },
+        decorationBox = { inner ->
+            Row(
+                Modifier
+                    .height(PonsDimens.Field)
+                    .clip(shape)
+                    .background(PonsColors.Surface8)
+                    .border(if (focused) 2.dp else 1.dp, if (focused) PonsColors.Text else PonsColors.FieldLine, shape)
+                    .padding(start = 14.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (text.text.isEmpty()) Text("Adresse oder Suchwort", style = PonsType.Body, color = PonsColors.Faint, maxLines = 1)
+                    inner()
+                }
+                if (showBrowserControls && !focused) {
+                    PonsIconButton(PonsIcons.Refresh, "Neu laden", onReload)
+                    PonsIconButton(
+                        if (bookmarked) PonsIcons.StarFilled else PonsIcons.Star,
+                        if (bookmarked) "Lesezeichen bearbeiten" else "Seite merken",
+                        onStar,
+                    )
+                }
+            }
+        },
     )
 }
 
+/** Unten im Browser: Senden-Knopf und, solange etwas läuft, „Am Fernseher“ mit Fernbedienung. */
 @Composable
 private fun BottomBar(
     showCast: Boolean,
@@ -475,27 +524,30 @@ private fun BottomBar(
 ) {
     val castable = showCast && (youTubeId != null || candidates.isNotEmpty())
     if (!castable && !remoteActive) return
+    HorizontalDivider(color = PonsColors.Divider)
     Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(12.dp),
+        Modifier.fillMaxWidth().padding(start = PonsDimens.PageMargin, end = PonsDimens.PageMargin, top = PonsDimens.Gap, bottom = PonsDimens.PageMargin),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (castable) {
             if (youTubeId != null) {
-                BigButton("In YouTube auf dem Fernseher abspielen", { onYouTube(youTubeId) }, Modifier.fillMaxWidth())
+                PonsButton("In YouTube auf dem Fernseher abspielen", { onYouTube(youTubeId) }, Modifier.fillMaxWidth(), kind = ButtonKind.PRIMARY, icon = PonsIcons.Cast)
             } else {
-                BigButton("Auf dem Fernseher abspielen", { onCast(candidates) }, Modifier.fillMaxWidth())
+                PonsButton("Auf dem Fernseher abspielen", { onCast(candidates) }, Modifier.fillMaxWidth(), kind = ButtonKind.PRIMARY, icon = PonsIcons.Cast)
             }
         }
         if (remoteActive) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Am Fernseher: ${remoteTitle ?: "Video"}",
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                BigButton("Fernbedienung", onRemote, primary = false)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PonsDimens.Gap)) {
+                Column(Modifier.weight(1f)) {
+                    SubText("Am Fernseher")
+                    Text(
+                        remoteTitle ?: "Video",
+                        style = PonsType.Body.copy(fontWeight = FontWeight.Medium),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                PonsButton("Fernbedienung", onRemote, icon = PonsIcons.Play)
             }
         }
     }

@@ -17,3 +17,7 @@ Das Release zum Tag `vX.Y.Z` übernimmt den Abschnitt `## [X.Y.Z]` ([docs/releas
 - Gemeinsame Lesezeichen: Liste auf dem Fernseher, gepflegt über eine Webseite am Fernseher mit
   eigenem Zugangscode (Heimnetz und VPN, Sperre nach Fehlversuchen); Tablet und Handy holen sie mit
   dem Befehl `bookmarks` und zeigen sie auf der Startseite.
+- Design „Latinum Glas“ wie alle Latinum-Apps: monochrom mit Weiß als Akzent, Glasflächen über dem
+  Hintergrundbild (Sender) bzw. einem ruhigen Hintergrund (Fernseher), Liniensymbole, einheitliche
+  Größen; gilt für alle Ansichten, Dialoge, die Lesezeichen-Webseite und den Player. Neues
+  App-Symbol (Tablet sendet an den Fernseher) samt TV-Banner.

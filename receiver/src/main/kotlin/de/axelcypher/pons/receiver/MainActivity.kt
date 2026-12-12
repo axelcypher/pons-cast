@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,9 +49,10 @@ class MainActivity : ComponentActivity() {
             removeSender = { id ->
                 try {
                     runtime.store.remove(id)
+                    true
                 } catch (_: Exception) {
-                    // Speichern oder Keystore gescheitert: Eintrag bleibt, Hinweis statt Absturz.
-                    Toast.makeText(this, R.string.remove_failed, Toast.LENGTH_LONG).show()
+                    // Speichern oder Keystore gescheitert: Eintrag bleibt, Hinweis (Meldung) statt Absturz.
+                    false
                 }
             },
             openOverlaySettings = {

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App-Symbol P1: Tablet sendet an den Fernseher. Weiße Linien auf dem 108er-Raster; auch die einfarbige Ebene (themed icon). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M32.8,52.4H40.8A2.8,2.8 0 0 1 43.6,55.2V68.8A2.8,2.8 0 0 1 40.8,71.6H32.8A2.8,2.8 0 0 1 30,68.8V55.2A2.8,2.8 0 0 1 32.8,52.4Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M54.4,47.6H75.2A2.8,2.8 0 0 1 78,50.4V62.4A2.8,2.8 0 0 1 75.2,65.2H54.4A2.8,2.8 0 0 1 51.6,62.4V50.4A2.8,2.8 0 0 1 54.4,47.6Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M59.6,70.8L70,70.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M34.8,44.4A2.4,2.4 0 1 0 39.6,44.4A2.4,2.4 0 1 0 34.8,44.4Z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M43.2,38.4A2.4,2.4 0 1 0 48,38.4A2.4,2.4 0 1 0 43.2,38.4Z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M53.2,37.6A2.4,2.4 0 1 0 58,37.6A2.4,2.4 0 1 0 53.2,37.6Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

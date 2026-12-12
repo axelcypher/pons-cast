@@ -1,14 +1,17 @@
 package de.axelcypher.pons.receiver
 
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.WindowManager
+import android.widget.ProgressBar
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,8 +21,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +41,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -49,6 +57,7 @@ import androidx.media3.ui.PlayerView
 import de.axelcypher.pons.protocol.PlaybackState
 import de.axelcypher.pons.protocol.Status
 import de.axelcypher.pons.receiver.playback.SeekMath
+import de.axelcypher.pons.receiver.ui.PonsIcons
 import kotlinx.coroutines.delay
 
 /**
@@ -165,7 +174,7 @@ class PlayerActivity : ComponentActivity() {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(PonsColors.Player)
                 .onPreviewKeyEvent { handleKey(it.nativeKeyEvent) }
                 .focusRequester(focus)
                 .focusable(),
@@ -177,6 +186,9 @@ class PlayerActivity : ComponentActivity() {
                         useController = false
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
+                        // Ladekreis weiß statt in der Akzentfarbe des System-Themes.
+                        findViewById<ProgressBar>(androidx.media3.ui.R.id.exo_buffering)
+                            ?.indeterminateTintList = ColorStateList.valueOf(PonsColors.Text.toArgb())
                     }
                 },
                 update = { view -> view.player = player },
@@ -219,35 +231,78 @@ object PlayerKeys {
         }
 }
 
+/** Einblendung unten: Verlauf, Titel 28/600, Zustand mit Symbol, Fortschritt, Zeit und Tasten. */
 @Composable
 private fun PlayerOverlay(status: Status, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE60F0F14))))
-            .padding(horizontal = 56.dp, vertical = 32.dp),
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to PonsColors.OverlayEnd, 1f to PonsColors.OverlayEnd))
+            .padding(start = 48.dp, end = 48.dp, top = 56.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         status.title?.let {
-            Text(it, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(it, style = PonsType.Title, color = PonsColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(stateText(status), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val stateColor = if (status.state == PlaybackState.ERROR) PonsColors.Error else PonsColors.Muted
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(stateIcon(status.state), contentDescription = null, tint = stateColor, modifier = Modifier.size(PonsSizes.Icon))
+            Text(stateText(status), style = PonsType.Text, color = stateColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
         val duration = status.durationMs
         if (duration != null) {
-            LinearProgressIndicator(
-                progress = { (status.positionMs.toFloat() / duration).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(6.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surface,
-            )
+            val progress = if (duration > 0) (status.positionMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
+            Box(Modifier.fillMaxWidth().height(6.dp).background(PonsColors.Track, PonsShapes.Track)) {
+                Box(Modifier.fillMaxWidth(progress).height(6.dp).background(PonsColors.Text, PonsShapes.Track))
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(32.dp)) {
             val time = if (duration != null) "${TimeText.format(status.positionMs)} / ${TimeText.format(duration)}" else TimeText.format(status.positionMs)
-            Text(time, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onBackground)
-            Text(stringResource(R.string.player_keys), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(time, style = PonsType.Text, color = PonsColors.Text)
+            KeyHints(stringResource(R.string.player_keys))
         }
     }
 }
+
+/**
+ * Tasten-Hinweise als Tastenkappen: „OK: Pause · ◀ ▶: 10 Sekunden · …“ wird an „ · “ und am
+ * ersten „: “ geteilt; der Text bleibt derselbe wie in den Ressourcen.
+ */
+@Composable
+private fun KeyHints(text: String) {
+    val parts = text.split(" · ").map { it.split(": ", limit = 2) }
+    if (parts.any { it.size != 2 }) {
+        Text(text, style = PonsType.Text, color = PonsColors.Muted)
+        return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        parts.forEachIndexed { index, (key, label) ->
+            Text(
+                key,
+                style = PonsType.Key,
+                color = PonsColors.Muted,
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .height(32.dp)
+                    .widthIn(min = 40.dp)
+                    .border(1.dp, PonsColors.KeyBorder, PonsShapes.Key)
+                    .wrapContentHeight(Alignment.CenterVertically)
+                    .padding(horizontal = 10.dp),
+                textAlign = TextAlign.Center,
+            )
+            Text(if (index < parts.lastIndex) "$label · " else label, style = PonsType.Text, color = PonsColors.Muted)
+        }
+    }
+}
+
+private fun stateIcon(state: PlaybackState): ImageVector =
+    when (state) {
+        PlaybackState.LOADING -> PonsIcons.Clock
+        PlaybackState.PLAYING -> PonsIcons.Play
+        PlaybackState.PAUSED -> PonsIcons.Pause
+        PlaybackState.ENDED, PlaybackState.IDLE -> PonsIcons.Stop
+        PlaybackState.ERROR -> PonsIcons.Error
+    }
 
 @Composable
 private fun stateText(status: Status): String =

@@ -1,17 +1,18 @@
 package de.axelcypher.pons.sender.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,10 +20,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import de.axelcypher.pons.protocol.PlaybackState
+import de.axelcypher.pons.sender.PonsColors
+import de.axelcypher.pons.sender.PonsDimens
+import de.axelcypher.pons.sender.PonsType
 import de.axelcypher.pons.sender.cast.CastMode
 import de.axelcypher.pons.sender.cast.RemoteState
 
@@ -38,57 +49,62 @@ fun RemoteScreen(
     onProxy: () -> Unit,
     onBack: () -> Unit,
 ) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Text("Fernseher${receiverName?.let { ": $it" } ?: ""}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            state.title ?: "Video",
-            style = MaterialTheme.typography.headlineSmall,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    PageColumn(gap = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(PonsIcons.Tv, contentDescription = null, tint = PonsColors.Muted, modifier = Modifier.size(PonsDimens.ButtonIcon))
+            SubText("Fernseher${receiverName?.let { ": $it" } ?: ""}")
+        }
+        Text(state.title ?: "Video", style = PonsType.PageTitle, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (state.busy) ProgressBar()
 
         if (state.mode == CastMode.YOUTUBE) {
             Panel(highlight = true) {
                 Text(
                     "Das Video läuft in YouTube auf dem Fernseher. Bitte mit der Fernbedienung des Fernsehers steuern.",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = PonsType.Body,
                 )
             }
+            Spacer(Modifier.weight(1f))
         } else {
-            Text(stateText(state), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            val (color, text) = stateLine(state)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusDot(color)
+                CardTitle(text)
+            }
             state.problem?.let { problem ->
                 Panel {
-                    ProblemText(problem)
+                    Banner(problem)
                     if (state.proxyOffered) {
-                        Spacer(Modifier.height(12.dp))
                         Text(
                             "Das Tablet kann das Video selbst an den Fernseher weiterleiten. Dafür muss das Tablet eingeschaltet und im WLAN bleiben.",
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = PonsType.Body,
                         )
-                        Spacer(Modifier.height(12.dp))
-                        BigButton("Über das Tablet abspielen", onProxy, Modifier.fillMaxWidth())
+                        PonsButton("Über das Tablet abspielen", onProxy, Modifier.fillMaxWidth(), kind = ButtonKind.PRIMARY, icon = PonsIcons.Cast)
                     }
                 }
             }
             PositionBar(state, onSeekTo)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BigButton("−30 s", { onSeekBy(-30_000) }, Modifier.weight(1f), primary = false, horizontalPadding = 4.dp)
-                BigButton("−10 s", { onSeekBy(-10_000) }, Modifier.weight(1f), primary = false, horizontalPadding = 4.dp)
-                BigButton("+10 s", { onSeekBy(10_000) }, Modifier.weight(1f), primary = false, horizontalPadding = 4.dp)
-                BigButton("+30 s", { onSeekBy(30_000) }, Modifier.weight(1f), primary = false, horizontalPadding = 4.dp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("−30 s" to -30_000L, "−10 s" to -10_000L, "+10 s" to 10_000L, "+30 s" to 30_000L).forEach { (label, delta) ->
+                    PonsButton(label, { onSeekBy(delta) }, Modifier.weight(1f), horizontalPadding = 4.dp)
+                }
             }
             val playing = state.status?.state == PlaybackState.PLAYING
-            BigButton(if (playing) "Pause" else "Weiter", onTogglePause, Modifier.fillMaxWidth().height(88.dp))
-            BigButton("Stopp", onStop, Modifier.fillMaxWidth(), primary = false)
+            PonsButton(
+                if (playing) "Pause" else "Weiter",
+                onTogglePause,
+                Modifier.fillMaxWidth(),
+                kind = ButtonKind.PRIMARY,
+                icon = if (playing) PonsIcons.Pause else PonsIcons.Play,
+            )
+            PonsButton("Stopp", onStop, Modifier.fillMaxWidth(), icon = PonsIcons.Stop)
         }
-        BigButton("Zurück zur Seite", onBack, Modifier.fillMaxWidth(), primary = false)
+        PonsButton("Zurück zur Seite", onBack, Modifier.fillMaxWidth(), icon = PonsIcons.Back)
     }
 }
 
+/** Positionsleiste: Spur 6 hoch, weißer Knopf 20 mit Hof (nur mit bekannter Dauer). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PositionBar(state: RemoteState, onSeekTo: (Long) -> Unit) {
     val status = state.status ?: return
@@ -104,13 +120,40 @@ private fun PositionBar(state: RemoteState, onSeekTo: (Long) -> Unit) {
                 dragging = null
             },
             valueRange = 0f..duration.toFloat(),
-            modifier = Modifier.fillMaxWidth().height(56.dp),
+            modifier = Modifier.fillMaxWidth().height(PonsDimens.Button),
+            thumb = {
+                Box(Modifier.size(32.dp).clip(CircleShape).background(PonsColors.Surface12), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(20.dp).clip(CircleShape).background(PonsColors.Text))
+                }
+            },
+            track = { sliderState ->
+                val range = sliderState.valueRange.endInclusive - sliderState.valueRange.start
+                val fraction = if (range > 0f) ((sliderState.value - sliderState.valueRange.start) / range).coerceIn(0f, 1f) else 0f
+                Canvas(Modifier.fillMaxWidth().height(PonsDimens.ProgressBar)) {
+                    val radius = CornerRadius(size.height / 2)
+                    drawRoundRect(PonsColors.Surface16, cornerRadius = radius)
+                    drawRoundRect(PonsColors.Text, topLeft = Offset.Zero, size = Size(size.width * fraction, size.height), cornerRadius = radius)
+                }
+            },
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatTime(position.toLong()), style = MaterialTheme.typography.titleMedium)
-            Text(formatTime(duration), style = MaterialTheme.typography.titleMedium)
+            val time = PonsType.Body.copy(fontSize = 14.sp)
+            Text(formatTime(position.toLong()), style = time, color = PonsColors.Muted)
+            Text(formatTime(duration), style = time, color = PonsColors.Muted)
         }
     }
+}
+
+/** Farbe des Punkts und Text zum Zustand. */
+private fun stateLine(state: RemoteState): Pair<Color, String> {
+    val color = when (state.status?.state) {
+        null -> if (state.busy) PonsColors.Info else PonsColors.Muted
+        PlaybackState.PLAYING -> PonsColors.Ok
+        PlaybackState.LOADING -> PonsColors.Info
+        PlaybackState.ERROR -> PonsColors.Error
+        PlaybackState.IDLE, PlaybackState.PAUSED, PlaybackState.ENDED -> PonsColors.Muted
+    }
+    return color to stateText(state)
 }
 
 private fun stateText(state: RemoteState): String {
