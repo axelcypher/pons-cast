@@ -5,6 +5,8 @@ Das Release zum Tag `vX.Y.Z` übernimmt den Abschnitt `## [X.Y.Z]` ([docs/releas
 
 ## [Unreleased]
 
+## [0.1.0]
+
 - Grundgerüst: Module `protocol`, `update`, `receiver`, `sender`, `dist`; CI über den
   Android-Standard der Gruppe, Release-Signatur aus Repo-Secrets.
 - Protokoll: Kopplung per PIN (ECDH P-256, HKDF, Beweise per HMAC), Befehle verschlüsselt mit
